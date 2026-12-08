@@ -1,0 +1,91 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+
+/** Environment, validated once at startup. Secrets are never logged. */
+const EnvSchema = z.object({
+  PORT: z.coerce.number().int().positive().default(8787),
+  /** CoinGecko Pro (Analyst) key. */
+  COINGECKO_API_KEY: z.string().min(1),
+  COINGECKO_BASE_URL: z.string().url().default('https://pro-api.coingecko.com/api/v3'),
+  /** SQLite file on the persistent disk. */
+  DB_PATH: z.string().min(1).default('data/afterchart.db'),
+  /** Commit shown by /health. Render sets RENDER_GIT_COMMIT on every deploy. */
+  RENDER_GIT_COMMIT: z.string().optional(),
+  GIT_COMMIT: z.string().optional(),
+  /** Git tag of the method, e.g. method-v1.0.0. */
+  METHOD_TAG: z.string().default('untagged'),
+  /** Refuse new uncached checks below this many remaining credits (B4). */
+  CREDIT_FLOOR: z.coerce.number().int().nonnegative().default(50_000),
+  /** Path to the Google service-account JSON for Cloud Vision (outside the repo). */
+  GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
+  /** Devnet RPC for receipts and the blockhash proxy. */
+  SOLANA_DEVNET_RPC_URL: z.string().url().default('https://api.devnet.solana.com'),
+  /** Keyed mainnet RPC for the read-only Genesis Token check. */
+  SOLANA_MAINNET_RPC_URL: z.string().url().optional(),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  // An empty value (e.g. copied from .env.example) counts as unset.
+  const cleaned = Object.fromEntries(Object.entries(source).filter(([, v]) => v !== undefined && v.trim() !== ''));
+  const parsed = EnvSchema.safeParse(cleaned);
+  if (!parsed.success) {
+    // Report only which variables are wrong, never their values.
+    const names = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
+    throw new Error(`Invalid environment: ${names}`);
+  }
+  // On Render only /var/data survives deploys; anything else would lose the ledger and cache.
+  if (cleaned.RENDER && !parsed.data.DB_PATH.startsWith('/var/data/')) {
+    throw new Error('Invalid environment: DB_PATH must be on the persistent disk (/var/data/...) on Render');
+  }
+  return parsed.data;
+}
+
+export function commitOf(env: Pick<Env, 'RENDER_GIT_COMMIT' | 'GIT_COMMIT'>): string {
+  return env.RENDER_GIT_COMMIT ?? env.GIT_COMMIT ?? 'dev';
+}
+
+/** Tolerances, caps and W_max (B6). Hashed into method_version. */
+const MethodConfigSchema = z.object({
+  epsilon_level: z.number().nonnegative(),
+  tau_pp: z.object({
+    m5: z.number().nonnegative(),
+    h1: z.number().nonnegative(),
+    h6: z.number().nonnegative(),
+    h24: z.number().nonnegative(),
+  }),
+  w_max_minutes: z.number().int().positive(),
+  merge_gap_minutes: z.number().int().nonnegative(),
+  max_candidates: z.number().int().positive(),
+  max_feasible_hours_per_pool: z.number().int().positive(),
+  max_calls_per_check: z.number().int().positive(),
+  max_windows: z.number().int().positive(),
+  min_constraints: z.number().int().positive(),
+  near_miss_tolerance_factor: z.number().positive(),
+  near_miss_min_distance_minutes: z.number().int().nonnegative(),
+  display_lag_allowance_s: z.number().int().nonnegative(),
+});
+
+export type MethodConfig = z.infer<typeof MethodConfigSchema>;
+
+export const METHOD_CONFIG_PATH = fileURLToPath(new URL('../config/method.json', import.meta.url));
+
+export interface LoadedMethodConfig {
+  config: MethodConfig;
+  /** SHA-256 (hex) of the exact file bytes. */
+  sha256: string;
+}
+
+export function loadMethodConfig(path: string = METHOD_CONFIG_PATH): LoadedMethodConfig {
+  const bytes = readFileSync(path);
+  const config = MethodConfigSchema.parse(JSON.parse(bytes.toString('utf8')));
+  return { config, sha256: createHash('sha256').update(bytes).digest('hex') };
+}
+
+/** method_version = git tag + config SHA-256 (B8). */
+export function methodVersion(tag: string, configSha256: string): string {
+  return `${tag}+config.${configSha256.slice(0, 12)}`;
+}

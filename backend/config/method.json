@@ -1,0 +1,14 @@
+{
+  "epsilon_level": 0.01,
+  "tau_pp": { "m5": 1.0, "h1": 1.5, "h6": 2.0, "h24": 2.0 },
+  "w_max_minutes": 120,
+  "merge_gap_minutes": 2,
+  "max_candidates": 5,
+  "max_feasible_hours_per_pool": 12,
+  "max_calls_per_check": 60,
+  "max_windows": 5,
+  "min_constraints": 3,
+  "near_miss_tolerance_factor": 2,
+  "near_miss_min_distance_minutes": 30,
+  "display_lag_allowance_s": 120
+}

@@ -45,3 +45,15 @@ Locked rules must leave no selection freedom, so v0 adds, conservatively:
 ## Q8 (T07) Running TypeScript without a build step
 
 B2 says Node 22 LTS. The backend runs `node src/index.ts` with Node's built-in type stripping (Node 22.18 and later), so `package.json` requires `>=22.18` and Render needs `NODE_VERSION` set to a 22.x at or above that. `@hono/node-server` (Hono's own Node adapter) is added as part of Hono. Global `fetch` (Node's bundled undici) is used instead of importing `undici`.
+
+## Q9 (T07) What the 60-call cap counts
+
+B4 says "each check may make at most 60 calls". Reading: the cap counts logical data requests, cache hits included, so a check's state never depends on how warm the cache is or on passing 429s (reproducible `method_version`). Real HTTP attempts, retries included, are what the token bucket and the credit ledger count. The bucket allows a burst of 50 plus 400 a minute, so any 60 s window has at most 450 calls, under the key's 500.
+
+## Q10 (T07) Retry-After longer than 5 s
+
+B4 says retries honour `Retry-After`. Reading: a `Retry-After` above 5 s is honoured by not retrying within the check (the 429 is returned), since waiting would break the 30 s check deadline. No retry waits past the check deadline.
+
+## Q11 (T07) `/health/deep` access
+
+B4 says `/health/deep` is "for the monitor only". It has no secret in its output (plan, credits remaining, disk state). Reading: it stays unauthenticated; per-IP limits come with T20.

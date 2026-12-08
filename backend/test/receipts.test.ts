@@ -301,3 +301,99 @@ describe('blockhash proxy and privacy', () => {
     expect(t).toMatch(/A receipt you never sign is not published/);
   });
 });
+
+describe('scripts/verify-receipt (T33)', () => {
+  type Tx = unknown | ((params: unknown[]) => unknown) | 'throw';
+  /** Serve the app for /r/... and a fake devnet RPC; `mutate` edits the bundle, `att` the attestations. */
+  const via = (s: ReturnType<typeof setup>, tx: Tx, o: { mutate?: (j: Record<string, unknown>) => void; att?: (j: Record<string, unknown>) => void; att404?: boolean } = {}) =>
+    (async (input: string | URL | Request, init?: RequestInit) => {
+      const u = new URL(String(input));
+      if (u.hostname === 'devnet.test') {
+        if (tx === 'throw') throw new TypeError('fetch failed');
+        const { method, params } = JSON.parse(String(init?.body)) as { method: string; params: unknown[] };
+        const result = method !== 'getTransaction' ? null : typeof tx === 'function' ? (tx as (p: unknown[]) => unknown)(params) : tx;
+        return new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
+      }
+      if (o.att404 && u.pathname.endsWith('/attestations.json')) return new Response('{"error":"not_found"}', { status: 404 });
+      const res = await s.app.request(u.pathname);
+      const edit = u.pathname.endsWith('/attestations.json') ? o.att : u.pathname.endsWith('.json') ? o.mutate : undefined;
+      if (!edit) return res;
+      const j = JSON.parse(await res.text()) as Record<string, unknown>;
+      edit(j);
+      return new Response(JSON.stringify(j));
+    }) as typeof fetch;
+  const fails = (r: { lines: string[] }) => r.lines.filter((l) => l.startsWith('FAIL'));
+  const quick = { devnetUrl: 'https://devnet.test', txWaitMs: 4_000 };
+
+  async function receipt(anchor: boolean, sign = true) {
+    const s = setup({ tx: (h) => parsedTx(memoFor(h), issuer.pubkey), holds: true });
+    const r = await s.create();
+    if (sign) await s.post(`/v1/receipts/${r.bundle_hash}/message-signature`, { signature: issuer.sign(r.message!) });
+    if (anchor) await s.post(`/v1/receipts/${r.bundle_hash}/tx`, { signature: TX_SIG });
+    return { s, hash: r.bundle_hash!, message: r.message! };
+  }
+
+  it('PASS for a signed and anchored receipt: bundle hash, message signature, memo and signer; the tx comes from the attestations', async () => {
+    const { verifyReceipt } = await import('../../scripts/verify-receipt.ts');
+    const { s, hash } = await receipt(true);
+    const asked: unknown[][] = [];
+    const tx = (params: unknown[]) => {
+      asked.push(params);
+      return params[0] === TX_SIG ? parsedTx(memoFor(hash), issuer.pubkey) : null;
+    };
+    const r = await verifyReceipt({ base: 'https://api.test', hash, ...quick, fetch: via(s, tx) });
+    expect(fails(r)).toEqual([]);
+    expect(r.pass).toBe(true);
+    expect(r.lines).toEqual(expect.arrayContaining([expect.stringMatching(/^PASS bundle hash/), `PASS exactly one memo, equal to afterchart:v1:${hash}`, `PASS fee payer and signer equal the issuer ${issuer.pubkey}`]));
+    expect(r.verified).toEqual(['bundle hash', 'message signature', 'devnet anchor (memo + signer)']);
+    expect(asked[0]).toEqual([TX_SIG, { commitment: 'finalized', encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 }]);
+  });
+
+  it('a message-only receipt passes and says it has no anchor', async () => {
+    const { verifyReceipt } = await import('../../scripts/verify-receipt.ts');
+    const { s, hash } = await receipt(false);
+    const r = await verifyReceipt({ base: 'https://api.test', hash, ...quick, fetch: via(s, null) });
+    expect(r.pass).toBe(true);
+    expect(r.verified).toEqual(['bundle hash', 'message signature']);
+    expect(r.lines).toContain('INFO no devnet anchor: this receipt is signed as a message only');
+  });
+
+  it('fails closed, each time on the right line', async () => {
+    const { verifyReceipt } = await import('../../scripts/verify-receipt.ts');
+    const { s, hash } = await receipt(true);
+    const good = parsedTx(memoFor(hash), issuer.pubkey);
+    const run = (fetchImpl: typeof fetch) => verifyReceipt({ base: 'https://api.test', hash, ...quick, sleep: async () => {}, fetch: fetchImpl });
+
+    const tampered = await run(via(s, good, { mutate: (j) => { j.state = 'DATED'; } }));
+    expect(fails(tampered)).toEqual([expect.stringMatching(/^FAIL bundle hash/)]);
+    const wrongSigner = await run(via(s, parsedTx(memoFor(hash), other.pubkey)));
+    expect(fails(wrongSigner)).toEqual([`FAIL transaction ${TX_SIG}: signer_mismatch`]);
+    const failedTx = await run(via(s, parsedTx(memoFor(hash), issuer.pubkey, { err: { x: 1 } })));
+    expect(fails(failedTx)).toEqual([`FAIL transaction ${TX_SIG}: failed`]);
+    const emptyTx = await run(via(s, {}));
+    expect(fails(emptyTx)).toEqual([`FAIL transaction ${TX_SIG}: not_found`]);
+    const noAtt = await run(via(s, good, { att404: true }));
+    expect(fails(noAtt)).toEqual(['FAIL attestations download (HTTP 404)']);
+    const otherText = await run(via(s, good, { att: (j) => { j.message = `I agree.\nbundle: ${hash}`; } }));
+    expect(fails(otherText)).toEqual(['FAIL the signed message is the receipt message for this bundle']);
+    const nothing = await run(via(s, null, { att: (j) => { j.message_signature = null; j.tx = null; } }));
+    expect(fails(nothing)).toEqual(['FAIL issuer attestation verified (message signature or devnet anchor)']);
+  });
+
+  it('an RPC that never answers is a FAIL naming the RPC, not a silent pass', async () => {
+    const { verifyReceipt } = await import('../../scripts/verify-receipt.ts');
+    const { s, hash } = await receipt(true, false);
+    let t = 0;
+    const r = await verifyReceipt({ base: 'https://api.test', hash, ...quick, now: () => t, sleep: async (ms) => { t += ms; }, fetch: via(s, 'throw') });
+    expect(r.pass).toBe(false);
+    expect(fails(r)[0]).toMatch(/not returned as finalized by devnet\.test within 4 s/);
+  });
+
+  it('an unpublished receipt fails at the download', async () => {
+    const { verifyReceipt } = await import('../../scripts/verify-receipt.ts');
+    const s = setup();
+    const r = await s.create();
+    const v = await verifyReceipt({ base: 'https://api.test', hash: r.bundle_hash!, ...quick, fetch: via(s, null) });
+    expect(fails(v)).toEqual([expect.stringMatching(/^FAIL bundle download \(HTTP 404/)]);
+  });
+});

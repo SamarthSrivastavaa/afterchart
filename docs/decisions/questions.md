@@ -154,3 +154,7 @@ PROTOCOL section 1 corrects T\* by the session offset when it exceeds 2 s. Readi
 - The anchor transaction must be finalized, succeed, have the issuer as fee payer and signer, and contain exactly one top-level Memo instruction equal to `afterchart:v1:{hash}`. Polling runs on wall-clock time (60 s) through transient RPC errors. A repeat `/tx` call with the same signature returns the stored result (retrying only a failed Genesis check); another signature is 409.
 - `GET /r/{hash}/attestations.json` serves the message, signatures, transaction (with an explorer link on devnet) and the Genesis result, for third-party verification.
 - `GET /v1/solana/blockhash?pubkey=` also returns the devnet balance, for the app's fee check (T31), since the app holds no RPC.
+
+## Q27 (T33) Third-party verification fails closed
+
+`scripts/verify-receipt.ts` takes the backend URL as well as the hash (PLAN E writes `verify-receipt {hash}`). It reports FAIL unless the bundle re-hashes and at least one issuer attestation verifies independently of the backend: the message signature (checked locally) or the devnet anchor (fetched from a public RPC: finalized, succeeded, exactly one memo, fee payer = issuer). The summary line names what was verified, so a message-only PASS is not mistaken for the G4 anchor evidence.

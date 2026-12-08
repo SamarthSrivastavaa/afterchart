@@ -4,3 +4,4 @@
 *.jks
 node_modules/
 *service-account*.json
+docs/PLAN.md

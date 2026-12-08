@@ -128,3 +128,11 @@ D5: "N is the number of independent test captures after pre-registered exclusion
 ## Q23 (T12) Clock correction is applied in the manifest
 
 PROTOCOL section 1 corrects T\* by the session offset when it exceeds 2 s. Reading: `t_star_utc` in the manifest holds T\* after that correction (PROTOCOL v0 section 3 now says so), and the scorer uses it as is; `clock_offset_s` is recorded for audit. Applying the correction twice is the risk this avoids.
+
+## Q24 (T19 review) Pipeline details
+
+- A DATED result whose AFTER failed for a passing reason (`after_error` data_timeout or data_unavailable) is not cached, so AFTER is tried again next time; the dating itself is unchanged.
+- Identical uploads in flight share one run (one id, one set of credits); the database keeps the first stored check for an image and never replaces it.
+- The credit guard may take at most 2 s of the 30 s check; after that it uses the stored credit snapshot.
+- A number counts as a constraint only when both OCR passes read it and agreed, enforced by the pipeline whatever the parser does; the ticker is used only when read.
+- AFTER reuses the window's minute candles already fetched by the matching (B3 step 6).

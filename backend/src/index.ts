@@ -2,18 +2,31 @@ import { serve } from '@hono/node-server';
 import { createCoinGecko } from './coingecko.ts';
 import { commitOf, loadEnv, loadMethodConfig } from './config.ts';
 import { openDb } from './db.ts';
+import { createVision, loadServiceAccount, pngCropper } from './ocr.ts';
 import { createApp } from './server.ts';
+import { PARSERS } from './sources/index.ts';
 
 const env = loadEnv();
 const db = openDb(env.DB_PATH);
 const cg = createCoinGecko({ apiKey: env.COINGECKO_API_KEY, baseUrl: env.COINGECKO_BASE_URL, db });
+const method = loadMethodConfig();
+// Without credentials the service still serves health, samples and receipts; checks answer 503.
+const vision = env.GOOGLE_APPLICATION_CREDENTIALS
+  ? createVision({ serviceAccount: loadServiceAccount(env.GOOGLE_APPLICATION_CREDENTIALS) })
+  : null;
 const app = createApp({
   commit: commitOf(env),
   methodTag: env.METHOD_TAG,
-  method: loadMethodConfig(),
+  method,
   db,
   dbPath: env.DB_PATH,
   cg,
+  check: {
+    vision,
+    cropper: pngCropper, // PNG only; JPEG/WebP: PLACEHOLDER(T08), see docs/ACTIONS-FOR-ME.md
+    parsers: PARSERS,
+    creditFloor: env.CREDIT_FLOOR,
+  },
 });
 
 serve({ fetch: app.fetch, port: env.PORT }, (info) => {

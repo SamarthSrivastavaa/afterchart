@@ -31,6 +31,14 @@ function migrate(db: Db): void {
       sha256 TEXT NOT NULL,
       fetched_at_ms INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS checks (
+      id TEXT PRIMARY KEY,
+      image_sha256 TEXT NOT NULL UNIQUE,
+      created_at_ms INTEGER NOT NULL,
+      result_json TEXT NOT NULL,
+      bundle_hash TEXT NOT NULL,
+      bundle_json TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS kv (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
@@ -74,6 +82,67 @@ export function putCachedResponse(db: Db, key: string, value: CachedResponse): v
     value.body,
     value.sha256,
     value.fetchedAtMs,
+  );
+}
+
+// ---- checks (no images: only their SHA-256) --------------------------------
+
+export interface StoredCheck {
+  id: string;
+  imageSha256: string;
+  createdAtMs: number;
+  resultJson: string;
+  bundleHash: string;
+  bundleJson: string;
+}
+
+const CHECK_COLUMNS = 'id, image_sha256, created_at_ms, result_json, bundle_hash, bundle_json';
+
+function toStoredCheck(row: Record<string, unknown> | undefined): StoredCheck | null {
+  if (!row) return null;
+  return {
+    id: row.id as string,
+    imageSha256: row.image_sha256 as string,
+    createdAtMs: row.created_at_ms as number,
+    resultJson: row.result_json as string,
+    bundleHash: row.bundle_hash as string,
+    bundleJson: row.bundle_json as string,
+  };
+}
+
+export function getCheckByImage(db: Db, imageSha256: string): StoredCheck | null {
+  return toStoredCheck(db.prepare(`SELECT ${CHECK_COLUMNS} FROM checks WHERE image_sha256 = ?`).get(imageSha256) as Record<string, unknown> | undefined);
+}
+
+export function getCheckById(db: Db, id: string): StoredCheck | null {
+  return toStoredCheck(db.prepare(`SELECT ${CHECK_COLUMNS} FROM checks WHERE id = ?`).get(id) as Record<string, unknown> | undefined);
+}
+
+/**
+ * Store a check unless one for the same image exists; returns the stored row (the earlier
+ * one when two runs race), so the first caller's id stays valid.
+ */
+export function insertCheckOnce(db: Db, c: StoredCheck): StoredCheck {
+  db.prepare(`INSERT INTO checks (${CHECK_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(image_sha256) DO NOTHING`).run(
+    c.id,
+    c.imageSha256,
+    c.createdAtMs,
+    c.resultJson,
+    c.bundleHash,
+    c.bundleJson,
+  );
+  return getCheckByImage(db, c.imageSha256)!;
+}
+
+/** Test helper: insert or replace. */
+export function putCheck(db: Db, c: StoredCheck): void {
+  db.prepare(`INSERT OR REPLACE INTO checks (${CHECK_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?)`).run(
+    c.id,
+    c.imageSha256,
+    c.createdAtMs,
+    c.resultJson,
+    c.bundleHash,
+    c.bundleJson,
   );
 }
 

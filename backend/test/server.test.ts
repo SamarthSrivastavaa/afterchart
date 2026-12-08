@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCoinGecko } from '../src/coingecko.ts';
 import { commitOf, loadEnv, loadMethodConfig, methodVersion } from '../src/config.ts';
+import { unavailableCropper } from '../src/ocr.ts';
 import { createApp } from '../src/server.ts';
 import { fakeFetch, manualClock, memDb, type FakeReply } from './helpers.ts';
 
@@ -12,7 +13,8 @@ function app(route: (url: URL, n: number) => FakeReply) {
   const ff = fakeFetch(route);
   const cg = createCoinGecko({ apiKey: KEY, baseUrl: 'https://cg.test/api/v3', db, fetch: ff.fetch, now: clock.now, sleep: clock.sleep });
   const method = loadMethodConfig();
-  return { ff, db, clock, method, app: createApp({ commit: 'abc123', methodTag: 'method-v1.0.0', method, db, dbPath: ':memory:', cg, now: clock.now }) };
+  const check = { vision: null, cropper: unavailableCropper, parsers: [], method: method.config, methodVersion: 'test', creditFloor: 50_000 };
+  return { ff, db, clock, method, app: createApp({ commit: 'abc123', methodTag: 'method-v1.0.0', method, db, dbPath: ':memory:', cg, now: clock.now, check }) };
 }
 
 const keyOk = () => ({

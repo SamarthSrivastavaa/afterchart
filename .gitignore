@@ -1,7 +1,22 @@
-﻿backend/.env
+backend/.env
 .env
 *.keystore
 *.jks
 node_modules/
 *service-account*.json
 docs/PLAN.md
+benchmark/dev/**/*.png
+benchmark/dev/**/*.jpg
+benchmark/dev/**/*.jpeg
+benchmark/dev/**/*.webp
+benchmark/dev/**/*.PNG
+benchmark/dev/**/*.JPG
+benchmark/dev/**/*.JPEG
+benchmark/dev/**/*.WEBP
+# Test material stays out of git until T42 publication
+benchmark/test/
+benchmark/transforms/
+benchmark/ground_truth/
+.env.*
+!.env.example
+*keypair*.json

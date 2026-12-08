@@ -73,3 +73,12 @@ B5 says both passes must agree on every digit, and also that a letter inside a n
 ## Q15 (T09) Subscript-zero convention and per-source printing options
 
 B5's example reads `0.0₄5123` as 0.000005123 (the subscript adds zeros after "0.0"). Several chart apps instead count every zero after the point (0.00005123). Getting this wrong makes every small price 10× off. Reading: the parser refuses subscripts until a source's convention is set, and the convention is decided per source from a T03 capture cross-checked against market cap ÷ supply. Likewise `$`, K/M/B suffix and thousands commas are per-source options from the survey, defaulting to the strict choice (commas off: OCR swaps `.` and `,`). Non-canonical numbers (leading zeros, subscripts for fewer than 3 zeros, values below 1e-30) are unreadable.
+
+## Q16 (T10) Candidate details beyond B6
+
+- "More than 5 remain" counts pools, not tokens (2 tokens with 3 pools each is CAN'T DATE). When every remaining pool belongs to one token the reason is `too_many_pools`, so the wording describes the record accurately; otherwise `too_many_tokens`.
+- Surviving pools are always kept in the result (and the evidence bundle), even when the check cannot be dated.
+- Page 2 is fetched when page 1 returned 20 rows, readable or not. If page 2 is also full, more same-ticker pools may exist; without a fragment that is CAN'T DATE `too_many_tokens` (the true token might be on page 3).
+- Pools where the ticker is the quote token are rejected (`ticker_is_quote`, B6 keeps base-symbol matches only) and counted in `quoteSideTokens`.
+- A fragment must show at least 6 base58 characters to be used; shorter ones are recorded as ignored. Every used fragment must match the pool or token address, so the T09 parser must emit only pair and token fragments (not wallet or transaction fragments).
+- Budget, deadline, HTTP and parse failures during search end as CAN'T DATE (`search_budget_exceeded`, `data_timeout`, `data_unavailable`).

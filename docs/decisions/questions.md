@@ -145,3 +145,12 @@ PROTOCOL section 1 corrects T\* by the session offset when it exceeds 2 s. Readi
 - `/health/deep` (which writes to disk) is limited to 60 per client per hour.
 - Server time (`server_ms`) starts once the upload is in memory and is reported on results and on 422/503/504 service errors, never inside the bundle or the stored result. Uploads are cut after 60 s (`requestTimeout`).
 - A file Vision rejects as not decodable (INVALID_ARGUMENT) answers 422 "This file could not be read as an image.", not cached.
+
+## Q26 (T30) Receipt details beyond B4/B8
+
+- `POST /v1/receipts` also takes `image_base64` when `include_image` is true: the server keeps no images, so publishing one means sending the same bytes again (SHA-256 must equal the check's `image_sha256`). Images are stored once per SHA-256.
+- A receipt is published (page, canonical JSON, attestations, image) only after its message signature or its devnet transaction has verified; until then the routes answer 404. A receipt never signed is not published; unsigned receipts are to be deleted with the check records on Jan 31, 2027 (retention job: ACTIONS).
+- `message-signature` accepts the 64-byte signature or MWA's signed payload (message followed by signature). Small-order public keys and signature R values are refused (they allow "signatures" for addresses nobody holds).
+- The anchor transaction must be finalized, succeed, have the issuer as fee payer and signer, and contain exactly one top-level Memo instruction equal to `afterchart:v1:{hash}`. Polling runs on wall-clock time (60 s) through transient RPC errors. A repeat `/tx` call with the same signature returns the stored result (retrying only a failed Genesis check); another signature is 409.
+- `GET /r/{hash}/attestations.json` serves the message, signatures, transaction (with an explorer link on devnet) and the Genesis result, for third-party verification.
+- `GET /v1/solana/blockhash?pubkey=` also returns the devnet balance, for the app's fee check (T31), since the app holds no RPC.

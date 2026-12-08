@@ -3,6 +3,7 @@ import { createCoinGecko } from './coingecko.ts';
 import { commitOf, loadEnv, loadMethodConfig } from './config.ts';
 import { openDb } from './db.ts';
 import { createVision, loadServiceAccount, pngCropper } from './ocr.ts';
+import { createSolana } from './receipts.ts';
 import { createApp } from './server.ts';
 import { PARSERS } from './sources/index.ts';
 
@@ -22,6 +23,7 @@ const app = createApp({
   dbPath: env.DB_PATH,
   cg,
   trustedProxyHops: env.TRUSTED_PROXY_HOPS,
+  solana: createSolana({ devnetUrl: env.SOLANA_DEVNET_RPC_URL, mainnetUrl: env.SOLANA_MAINNET_RPC_URL ?? null }),
   check: {
     vision,
     cropper: pngCropper, // PNG only; JPEG/WebP: PLACEHOLDER(T08), see docs/ACTIONS-FOR-ME.md

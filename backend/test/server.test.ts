@@ -14,7 +14,7 @@ function app(route: (url: URL, n: number) => FakeReply) {
   const cg = createCoinGecko({ apiKey: KEY, baseUrl: 'https://cg.test/api/v3', db, fetch: ff.fetch, now: clock.now, sleep: clock.sleep });
   const method = loadMethodConfig();
   const check = { vision: null, cropper: unavailableCropper, parsers: [], method: method.config, methodVersion: 'test', creditFloor: 50_000 };
-  return { ff, db, clock, method, app: createApp({ commit: 'abc123', methodTag: 'method-v1.0.0', method, db, dbPath: ':memory:', cg, now: clock.now, check }) };
+  return { ff, db, clock, method, app: createApp({ commit: 'abc123', methodTag: 'method-v1.0.0', method, db, dbPath: ':memory:', cg, now: clock.now, check, solana: null }) };
 }
 
 const keyOk = () => ({

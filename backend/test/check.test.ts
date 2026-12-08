@@ -122,6 +122,7 @@ function setup(o: SetupOpts = {}) {
     dbPath: ':memory:',
     cg,
     now: clock.now,
+    solana: null,
     check: {
       vision: o.vision === undefined ? ocrWith('TESTSRC PRICE') : o.vision,
       cropper: o.cropper ?? sameBytes,

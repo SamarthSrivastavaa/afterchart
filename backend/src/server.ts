@@ -1,10 +1,24 @@
+import { createHash } from 'node:crypto';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { CheckError, runCheck, type CheckDeps } from './check.ts';
 import type { CoinGecko } from './coingecko.ts';
 import { methodVersion, type LoadedMethodConfig } from './config.ts';
-import { diskWriteTest, freeBytes, getCheckById, type Db } from './db.ts';
+import { createReceipt, diskWriteTest, freeBytes, getCheckById, getReceipt, getReceiptImage, isVerified, setMessageSignature, setTransaction, updateGenesis, type Db, type StoredReceipt } from './db.ts';
+import {
+  PRIVACY_TEXT,
+  base58Bytes,
+  checkTransaction,
+  explorerUrl,
+  isPubkey,
+  memoFor,
+  receiptBundle,
+  receiptHtml,
+  receiptMessage,
+  verifyMessageSignature,
+  type Solana,
+} from './receipts.ts';
 
 export const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 /** B4: 20 checks per IP per 10 min. */
@@ -79,6 +93,8 @@ export interface AppDeps {
   now?: () => number;
   /** Proxies that append to X-Forwarded-For (TRUSTED_PROXY_HOPS; Render: 1). */
   trustedProxyHops?: number;
+  /** Devnet and mainnet RPC access for receipts; null when not configured. */
+  solana: Solana | null;
   /**
    * Everything else the check pipeline needs. `method` and `methodVersion` default to the
    * ones /health reports (tests may override them).
@@ -100,6 +116,9 @@ export function createApp(deps: AppDeps) {
     return clientIp(c.req.header('x-forwarded-for'), socket, deps.trustedProxyHops ?? 1);
   };
   const deepLimiter = new RateLimiter(60, 3_600_000); // /health/deep writes to disk: 60 per IP per hour (Q11)
+  const receiptLimiter = new RateLimiter(10, 3_600_000); // B4: 10 per IP per hour
+  const blockhashLimiter = new RateLimiter(60, 3_600_000); // B4: 60 per IP per hour
+  const attestLimiter = new RateLimiter(30, 3_600_000); // signature and transaction verification
 
   // Never echo error text (it could carry response bodies); log only the error's name.
   app.onError((err, c) => {
@@ -213,6 +232,154 @@ export function createApp(deps: AppDeps) {
     if (!row) return c.json({ error: 'not_found', message: 'No saved result with this id.' }, 404);
     return c.json({ ...JSON.parse(row.resultJson), bundle: JSON.parse(row.bundleJson), cached: true });
   });
+
+  // ---- receipts (B8) --------------------------------------------------------------------
+
+  const receiptBodyLimit = bodyLimit({
+    maxSize: Math.ceil((MAX_IMAGE_BYTES * 4) / 3) + 4096, // an image re-sent as base64, plus the fields
+    onError: (c) => c.json({ error: 'too_large', message: 'Images up to 8 MB.' }, 413),
+  });
+  const smallBodyLimit = bodyLimit({ maxSize: 4096, onError: (c) => c.json({ error: 'too_large' }, 413) });
+  const notPublished = (c: Context) => c.json({ error: 'not_found', message: 'No published receipt with this id (receipts are published once signed).' }, 404);
+  const verifiedReceipt = (hash: string): StoredReceipt | null => {
+    const r = getReceipt(deps.db, hash);
+    return r && isVerified(r) ? r : null;
+  };
+
+  /** {check_id, issuer_pubkey, include_image, image_base64?} → {bundle_hash, memo, message}. Nothing is public until verified. */
+  app.post('/v1/receipts', receiptBodyLimit, async (c) => {
+    const wait = receiptLimiter.take(ipOf(c), now());
+    if (wait) return c.json({ error: 'rate_limited' }, 429, { 'Retry-After': String(wait) });
+    const body = (await c.req.json().catch(() => null)) as { check_id?: unknown; issuer_pubkey?: unknown; include_image?: unknown; image_base64?: unknown } | null;
+    if (!body || typeof body.check_id !== 'string' || typeof body.issuer_pubkey !== 'string' || !isPubkey(body.issuer_pubkey)) {
+      return c.json({ error: 'bad_request', message: 'check_id and a valid issuer_pubkey are required.' }, 400);
+    }
+    const check = getCheckById(deps.db, body.check_id);
+    if (!check) return c.json({ error: 'not_found' }, 404);
+    const includeImage = body.include_image === true;
+    let image: { sha256: string; bytes: Uint8Array } | null = null;
+    if (includeImage) {
+      // The server keeps no images, so publishing one means sending it again; it must be the same bytes (Q26).
+      const bytes = typeof body.image_base64 === 'string' ? new Uint8Array(Buffer.from(body.image_base64, 'base64')) : null;
+      if (!bytes || bytes.length > MAX_IMAGE_BYTES || !imageKind(bytes) || createHash('sha256').update(bytes).digest('hex') !== check.imageSha256) {
+        return c.json({ error: 'image_mismatch', message: 'To publish the image, send the same image that was checked.' }, 400);
+      }
+      image = { sha256: check.imageSha256, bytes };
+    }
+    const { hash, canonical } = receiptBundle(JSON.parse(check.bundleJson) as Record<string, unknown>, body.issuer_pubkey, includeImage);
+    const at = now();
+    createReceipt(deps.db, { hash, checkId: check.id, canonicalJson: canonical, issuer: body.issuer_pubkey, message: receiptMessage(hash, new Date(at).toISOString()), createdAtMs: at, image });
+    const stored = getReceipt(deps.db, hash)!;
+    return c.json({ bundle_hash: hash, memo: memoFor(hash), message: stored.message });
+  });
+
+  /** {signature}: the 64-byte ed25519 signature (base58) over the receipt message, or MWA's signed payload. */
+  app.post('/v1/receipts/:hash/message-signature', smallBodyLimit, async (c) => {
+    const wait = attestLimiter.take(ipOf(c), now());
+    if (wait) return c.json({ error: 'rate_limited' }, 429, { 'Retry-After': String(wait) });
+    const r = getReceipt(deps.db, c.req.param('hash'));
+    if (!r) return c.json({ error: 'not_found' }, 404);
+    const body = (await c.req.json().catch(() => null)) as { signature?: unknown } | null;
+    const sig = typeof body?.signature === 'string' ? body.signature : '';
+    if (!verifyMessageSignature(r.message, sig, r.issuer)) return c.json({ error: 'bad_signature', message: 'The signature does not verify for this receipt and wallet.' }, 400);
+    setMessageSignature(deps.db, r.hash, sig);
+    return c.json({ verified: true });
+  });
+
+  /** {signature}: the devnet transaction anchoring the memo. Idempotent for the same signature. */
+  app.post('/v1/receipts/:hash/tx', smallBodyLimit, async (c) => {
+    const wait = attestLimiter.take(ipOf(c), now());
+    if (wait) return c.json({ error: 'rate_limited' }, 429, { 'Retry-After': String(wait) });
+    if (!deps.solana) return c.json({ error: 'solana_unavailable' }, 503);
+    const r = getReceipt(deps.db, c.req.param('hash'));
+    if (!r) return c.json({ error: 'not_found' }, 404);
+    const body = (await c.req.json().catch(() => null)) as { signature?: unknown } | null;
+    const sig = typeof body?.signature === 'string' ? body.signature : '';
+    if (!base58Bytes(sig, 64)) return c.json({ error: 'bad_request', message: 'signature must be a base58 transaction signature.' }, 400);
+    if (r.txSignature) {
+      if (r.txSignature !== sig) return c.json({ error: 'already_anchored', message: 'This receipt is anchored by another transaction.' }, 409);
+      let genesis = r.genesisJson ? (JSON.parse(r.genesisJson) as { checked?: boolean }) : null;
+      if (!genesis?.checked) {
+        const fresh = { ...(await deps.solana.genesis(r.issuer)), checked_at: new Date(now()).toISOString() };
+        if (fresh.checked) updateGenesis(deps.db, r.hash, sig, JSON.stringify(fresh));
+        genesis = fresh;
+      }
+      return c.json({ verified: true, slot: r.txSlot, block_time: r.txBlockTime, genesis });
+    }
+    const tx = await deps.solana.finalizedTransaction(sig);
+    if (!tx) return c.json({ status: 'pending', message: 'Not finalized yet. Try again shortly.' }, 202);
+    const verdict = checkTransaction(tx, memoFor(r.hash), r.issuer);
+    if (!verdict.ok) return c.json({ error: verdict.reason }, 400);
+    const genesis = { ...(await deps.solana.genesis(r.issuer)), checked_at: new Date(now()).toISOString(), devnet_rpc: deps.solana.devnetHost };
+    setTransaction(deps.db, r.hash, sig, verdict.slot, verdict.blockTime, JSON.stringify(genesis));
+    return c.json({ verified: true, slot: verdict.slot, block_time: verdict.blockTime, genesis });
+  });
+
+  /** Latest devnet blockhash; with ?pubkey= also the devnet balance for the app's fee check. */
+  app.get('/v1/solana/blockhash', async (c) => {
+    const wait = blockhashLimiter.take(ipOf(c), now());
+    if (wait) return c.json({ error: 'rate_limited' }, 429, { 'Retry-After': String(wait) });
+    if (!deps.solana) return c.json({ error: 'solana_unavailable' }, 503);
+    const pubkey = c.req.query('pubkey');
+    if (pubkey !== undefined && !isPubkey(pubkey)) return c.json({ error: 'bad_request', message: 'pubkey must be a base58 public key.' }, 400);
+    try {
+      const bh = await deps.solana.latestBlockhash();
+      const balance = pubkey ? { balance_lamports: await deps.solana.balance(pubkey) } : {};
+      return c.json({ ...bh, ...balance }, 200, { 'cache-control': 'no-store' });
+    } catch {
+      return c.json({ error: 'rpc_unavailable' }, 503);
+    }
+  });
+
+  app.get('/r/:hash/image', (c) => {
+    const r = verifiedReceipt(c.req.param('hash'));
+    const bytes = r?.imageSha256 ? getReceiptImage(deps.db, r.imageSha256) : null;
+    if (!bytes) return notPublished(c);
+    const kind = imageKind(bytes);
+    const type = kind === 'png' ? 'image/png' : kind === 'jpeg' ? 'image/jpeg' : 'image/webp';
+    return c.body(Buffer.from(bytes), 200, { 'content-type': type, 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=31536000, immutable' });
+  });
+
+  /** Message, signatures, transaction and Genesis result, for third-party verification (T33). */
+  app.get('/r/:hash/attestations.json', (c) => {
+    const r = verifiedReceipt(c.req.param('hash'));
+    if (!r) return notPublished(c);
+    return c.json({
+      bundle_hash: r.hash,
+      issuer: r.issuer,
+      message: r.message,
+      message_signature: r.messageSignature,
+      tx: r.txSignature ? { signature: r.txSignature, slot: r.txSlot, block_time: r.txBlockTime, explorer: explorerUrl(r.txSignature) } : null,
+      genesis: r.genesisJson ? JSON.parse(r.genesisJson) : null,
+    });
+  });
+
+  /** /r/{hash} (page) and /r/{hash}.json (the exact canonical bytes, so anyone can re-hash them). */
+  app.get('/r/:name', (c) => {
+    const name = c.req.param('name');
+    const json = name.endsWith('.json');
+    const r = verifiedReceipt(json ? name.slice(0, -5) : name);
+    if (!r) return notPublished(c);
+    if (json) return c.body(r.canonicalJson, 200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'public, max-age=31536000, immutable' });
+    const b = JSON.parse(r.canonicalJson) as { state?: string; reason?: string | null; after_error?: string | null; windows?: Array<{ start: string; end: string; pools: string[] }> };
+    const g = r.genesisJson ? (JSON.parse(r.genesisJson) as { holds?: boolean }) : null;
+    return c.html(
+      receiptHtml({
+        hash: r.hash,
+        issuer: r.issuer,
+        state: b.state ?? 'unknown',
+        reason: b.reason ?? null,
+        afterError: b.after_error ?? null,
+        windows: b.windows ?? [],
+        messageSignature: r.messageSignature,
+        tx: r.txSignature ? { signature: r.txSignature, slot: r.txSlot ?? 0, blockTime: r.txBlockTime } : null,
+        genesisHolds: g?.holds === true,
+        imagePublished: r.imageSha256 !== null,
+      }),
+    );
+  });
+
+  app.get('/privacy', (c) => c.text(PRIVACY_TEXT));
 
   return app;
 }

@@ -39,6 +39,24 @@ function migrate(db: Db): void {
       bundle_hash TEXT NOT NULL,
       bundle_json TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS receipts (
+      hash TEXT PRIMARY KEY,
+      check_id TEXT NOT NULL,
+      canonical_json TEXT NOT NULL,
+      issuer TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at_ms INTEGER NOT NULL,
+      image_sha256 TEXT,
+      message_signature TEXT,
+      tx_signature TEXT,
+      tx_slot INTEGER,
+      tx_block_time INTEGER,
+      genesis_json TEXT
+    );
+    CREATE TABLE IF NOT EXISTS receipt_images (
+      sha256 TEXT PRIMARY KEY,
+      image BLOB NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS kv (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
@@ -144,6 +162,79 @@ export function putCheck(db: Db, c: StoredCheck): void {
     c.bundleHash,
     c.bundleJson,
   );
+}
+
+// ---- receipts (public and permanent once verified) ---------------------------
+
+export interface StoredReceipt {
+  hash: string;
+  checkId: string;
+  canonicalJson: string;
+  issuer: string;
+  message: string;
+  createdAtMs: number;
+  /** SHA-256 of the image to publish with this receipt, if the issuer chose to. */
+  imageSha256: string | null;
+  messageSignature: string | null;
+  txSignature: string | null;
+  txSlot: number | null;
+  txBlockTime: number | null;
+  genesisJson: string | null;
+}
+
+export function getReceipt(db: Db, hash: string): StoredReceipt | null {
+  const r = db.prepare('SELECT * FROM receipts WHERE hash = ?').get(hash) as Record<string, unknown> | undefined;
+  if (!r) return null;
+  return {
+    hash: r.hash as string,
+    checkId: r.check_id as string,
+    canonicalJson: r.canonical_json as string,
+    issuer: r.issuer as string,
+    message: r.message as string,
+    createdAtMs: r.created_at_ms as number,
+    imageSha256: (r.image_sha256 as string | null) ?? null,
+    messageSignature: (r.message_signature as string | null) ?? null,
+    txSignature: (r.tx_signature as string | null) ?? null,
+    txSlot: (r.tx_slot as number | null) ?? null,
+    txBlockTime: (r.tx_block_time as number | null) ?? null,
+    genesisJson: (r.genesis_json as string | null) ?? null,
+  };
+}
+
+/** A receipt is published only once its message signature or its transaction has verified. */
+export function isVerified(r: StoredReceipt): boolean {
+  return r.messageSignature !== null || r.txSignature !== null;
+}
+
+/** Insert once; an existing receipt (same hash) is never overwritten. Images are stored once by SHA-256. */
+export function createReceipt(
+  db: Db,
+  r: Pick<StoredReceipt, 'hash' | 'checkId' | 'canonicalJson' | 'issuer' | 'message' | 'createdAtMs'> & { image: { sha256: string; bytes: Uint8Array } | null },
+): void {
+  db.transaction(() => {
+    if (r.image) db.prepare('INSERT OR IGNORE INTO receipt_images (sha256, image) VALUES (?, ?)').run(r.image.sha256, Buffer.from(r.image.bytes));
+    db.prepare('INSERT OR IGNORE INTO receipts (hash, check_id, canonical_json, issuer, message, created_at_ms, image_sha256) VALUES (?, ?, ?, ?, ?, ?, ?)').run(
+      r.hash, r.checkId, r.canonicalJson, r.issuer, r.message, r.createdAtMs, r.image?.sha256 ?? null,
+    );
+  })();
+}
+
+export function getReceiptImage(db: Db, sha256: string): Uint8Array | null {
+  const row = db.prepare('SELECT image FROM receipt_images WHERE sha256 = ?').get(sha256) as { image: Buffer } | undefined;
+  return row ? new Uint8Array(row.image) : null;
+}
+
+export function setMessageSignature(db: Db, hash: string, signature: string): void {
+  db.prepare('UPDATE receipts SET message_signature = ? WHERE hash = ? AND message_signature IS NULL').run(signature, hash);
+}
+
+export function setTransaction(db: Db, hash: string, signature: string, slot: number, blockTime: number | null, genesisJson: string): void {
+  db.prepare('UPDATE receipts SET tx_signature = ?, tx_slot = ?, tx_block_time = ?, genesis_json = ? WHERE hash = ? AND tx_signature IS NULL').run(signature, slot, blockTime, genesisJson, hash);
+}
+
+/** Replace a Genesis result only for the stored transaction (used to retry a failed check). */
+export function updateGenesis(db: Db, hash: string, txSignature: string, genesisJson: string): void {
+  db.prepare('UPDATE receipts SET genesis_json = ? WHERE hash = ? AND tx_signature = ?').run(genesisJson, hash, txSignature);
 }
 
 // ---- small key-value store -----------------------------------------------

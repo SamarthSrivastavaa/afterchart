@@ -1,0 +1,9 @@
+{
+  "name": "afterchart",
+  "private": true,
+  "type": "module",
+  "description": "Root scripts (benchmark runner, probes). The backend lives in backend/, the app in app/.",
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

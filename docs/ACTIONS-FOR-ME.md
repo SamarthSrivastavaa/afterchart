@@ -35,9 +35,18 @@ Note: `git push` publishes every local commit, including the ones made in this s
      ```
      The time GitHub records for this push is the registration time. Paste the commit URL into `docs/decisions/2026-12-08.md`.
    - Take 8–10 dev captures by section 4's selection rule. Copy `benchmark/manifest_template.csv` to `benchmark/dev/manifest.csv` and fill one row per capture.
-   - Verify the pools: `cd backend; $env:COINGECKO_API_KEY=$env:CG; npx tsx ../scripts/check-manifest-pools.ts ../benchmark/dev/manifest.csv` (script written in T04 follow-up, see STATUS).
+   - Verify the pools. One-time setup, from the repo root: `npm install; cd backend; npm install; cd ..`. Then:
+     ```powershell
+     $env:COINGECKO_API_KEY = $env:CG   # in a new window, set $env:CG first
+     npx tsx scripts/check-manifest-pools.ts benchmark/dev/manifest.csv
+     ```
+     Every row must print `ok` (or `ok (quote side)`). Paste the last line into `docs/decisions/2026-12-08.md`. The script refuses anything outside `benchmark/dev` and any row that is not `set=dev`.
+   - Test captures (Dec 10–12) also need their pool verified on the day (PROTOCOL section 1), by hand, never through repo scripts: `curl.exe -s -H "x-cg-pro-api-key: $env:CG" "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/multi/<pool1>,<pool2>"` and check each address appears.
    - Unblocks: T05, T12, T13.
-5. **T05 (before 23:30, gate G1 part 1):** minimum matching experiment. Hand-type 3 dev captures' printed fields into `scripts/mini-match/cases/*.json` and run the script (both written in T05, see STATUS). Paste the output into `docs/decisions/2026-12-08.md`.
+5. **T05 (before 23:30, gate G1 part 1):** minimum matching experiment.
+   - For 3 fresh dev captures, copy `scripts/mini-match/cases/example.json` to `scripts/mini-match/cases/<capture_id>.json` and type the printed price and % changes exactly as shown (with sign and `%`), plus pool, token and `t_star_utc` (UTC with a trailing `Z`) from the manifest. Subscript digits can be typed in JSON as escapes: `0.0₄5123` is `0.0₄5123`. A case can set `"subscript": "total"` and `"plus_omitted": true` per source. Malformed cases are reported and counted as misses.
+   - Run within 24 h of the captures: `$env:COINGECKO_API_KEY = $env:CG; npx tsx scripts/mini-match/run.ts` (add `--subscript additional` or `--subscript total` if the source prints subscript zeros, per `docs/sources.md`; `--plus-omitted` if it omits `+`).
+   - Paste the whole output into `docs/decisions/2026-12-08.md`. Pass = "2 of 3" or better on the last line. On a miss, the per-horizon lines show printed versus computed values: note whether the printed % matches the rolling range or only the close-to-close value.
 6. **T06 (before 00:30):** app skeleton. Run `npx solana-mobile@latest create` in the repo root, choose `expo-kit-wallet`, name the project `app`, then follow `app-src/MERGE.md` (written with T22–T25, see STATUS).
 
 ## Before the next gate (G1 part 2, Dec 10 14:30)

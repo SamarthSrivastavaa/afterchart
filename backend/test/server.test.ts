@@ -40,10 +40,11 @@ describe('GET /health/deep', () => {
     const { ff, clock, app: a } = app(keyOk);
     const res = await a.request('/health/deep');
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { coingecko: { plan: string }; disk_write: boolean; credits_remaining: number };
+    const body = (await res.json()) as { coingecko: { plan: string }; disk_write: boolean; credits_remaining: number; credit_floor: number; credits_ok: boolean };
     expect(body.coingecko.plan).toBe('Analyst');
     expect(body.disk_write).toBe(true);
     expect(body.credits_remaining).toBe(499_000);
+    expect(body).toMatchObject({ credit_floor: 50_000, credits_ok: true });
     await a.request('/health/deep');
     expect(ff.requests).toHaveLength(1);
     clock.advance(5 * 60_000);

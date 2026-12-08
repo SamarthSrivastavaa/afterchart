@@ -158,3 +158,10 @@ PROTOCOL section 1 corrects T\* by the session offset when it exceeds 2 s. Readi
 ## Q27 (T33) Third-party verification fails closed
 
 `scripts/verify-receipt.ts` takes the backend URL as well as the hash (PLAN E writes `verify-receipt {hash}`). It reports FAIL unless the bundle re-hashes and at least one issuer attestation verifies independently of the backend: the message signature (checked locally) or the devnet anchor (fetched from a public RPC: finalized, succeeded, exactly one memo, fee payer = issuer). The summary line names what was verified, so a message-only PASS is not mistaken for the G4 anchor evidence.
+
+## Q28 (T34) Monitoring readings
+
+- "Two consecutive failures" (B4) is read as two failed probes two minutes apart within one run (longer than the 60 s `/key` failure cache), which alerts within ~17 minutes and tolerates the few seconds of 5xx a deploy causes. The run then fails (red history; GitHub also emails the author), the issue is assigned to the owner, comments are at most hourly during an outage, and a healthy run comments "Recovered" and closes it.
+- "The credit ledger is checked daily" (B4) is covered by every monitor run: `/health/deep` reports `credits_ok` against `CREDIT_FLOOR`, and low or unknown credits open a separate issue (the service stays 200: low credits pause new checks, not the service).
+- GitHub runs scheduled workflows on a best-effort basis; minutes are free for public repositories. If the repository is private, 96 runs a day exceed the Free plan's minutes in December: switch the cron to every 30 minutes.
+- The load test needs 30 simultaneous checks, more than the 20-per-client limit allows from one address: run it against a local instance, from two networks, or with `TRUSTED_PROXY_HOPS=2` and `--spoof-xff` temporarily on Render.

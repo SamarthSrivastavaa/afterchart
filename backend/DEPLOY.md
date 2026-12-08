@@ -47,4 +47,4 @@ If all 21 pass, raise `TRUSTED_PROXY_HOPS` by one and repeat. Also add `TRUSTED_
 
 ## At the freeze (T40)
 
-- Settings → **Auto-Deploy: No**. After the freeze, deploy only by manual deploys of the tag.
+- At the freeze, Dec 13, 18:00 IST (B4): Settings → **Auto-Deploy: No**. After the freeze, deploy only by manual deploys of the tag.

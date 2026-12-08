@@ -171,6 +171,9 @@ export function createApp(deps: AppDeps) {
         db_path: deps.dbPath,
         disk_free_bytes: freeBytes(deps.dbPath),
         credits_remaining: credits,
+        // Low credits are not an outage (status stays 200); the monitor alerts on them separately.
+        credit_floor: deps.check.creditFloor,
+        credits_ok: credits !== null && credits >= deps.check.creditFloor,
       },
       ok ? 200 : 503,
     );

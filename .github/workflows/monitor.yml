@@ -1,0 +1,99 @@
+# T34 / B2, B4: every 15 minutes (best effort; GitHub may delay or skip scheduled runs), call
+# /health/deep. Two consecutive failed probes, two minutes apart, open an issue (or comment on
+# the open one, at most hourly), assigned to the owner so it emails them, and fail the run.
+# A later healthy run comments "Recovered" and closes it. Low CoinGecko credits open a
+# separate issue (B4: credit ledger checked). Reading: docs/decisions/questions.md Q28.
+# Set the repository variable AFTERCHART_API to the backend URL (Settings → Variables).
+name: monitor
+
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: ${{ vars.AFTERCHART_API != '' }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOWN_TITLE: 'Monitor: /health/deep failing'
+      CREDIT_TITLE: 'Monitor: CoinGecko credits low'
+    steps:
+      - name: Probe /health/deep (two tries, two minutes apart)
+        id: probe
+        env:
+          API: ${{ vars.AFTERCHART_API }}
+        run: |
+          ok=0
+          code=000
+          for attempt in 1 2; do
+            code=$(curl -s --proto '=https' -o body.json -w '%{http_code}' --max-time 30 "${API%/}/health/deep") || true
+            code=${code:-000}
+            echo "attempt $attempt: HTTP $code"
+            if [ "$code" = "200" ]; then ok=1; break; fi
+            if [ "$attempt" = "1" ]; then sleep 120; fi
+          done
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          if [ -s body.json ]; then
+            echo "detail=$(jq -c '{status, disk_write, coingecko_error: .coingecko.error, credits_remaining, credits_ok}' body.json 2>/dev/null || echo '{}')" >> "$GITHUB_OUTPUT"
+            echo "credits_ok=$(jq -r '.credits_ok // false' body.json 2>/dev/null || echo false)" >> "$GITHUB_OUTPUT"
+          else
+            echo "detail={}" >> "$GITHUB_OUTPUT"
+            echo "credits_ok=unknown" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Find open monitor issues
+        id: issues
+        run: |
+          find() {
+            gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 100 --json number,title,updatedAt \
+              --jq "map(select(.title == \"$1\")) | .[0] | if . then \"\(.number) \(.updatedAt)\" else \"\" end"
+          }
+          echo "down=$(find "$DOWN_TITLE")" >> "$GITHUB_OUTPUT"
+          echo "credit=$(find "$CREDIT_TITLE")" >> "$GITHUB_OUTPUT"
+
+      - name: Alert (or recover) on availability
+        env:
+          OK: ${{ steps.probe.outputs.ok }}
+          CODE: ${{ steps.probe.outputs.code }}
+          DETAIL: ${{ steps.probe.outputs.detail }}
+          OPEN: ${{ steps.issues.outputs.down }}
+        run: |
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          number=${OPEN%% *}
+          updated=${OPEN#* }
+          if [ "$OK" = "1" ]; then
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "Recovered at $now."
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY"
+            fi
+            exit 0
+          fi
+          note="Two consecutive failures at $now: last HTTP $CODE. Detail: $DETAIL"
+          if [ -z "$number" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$DOWN_TITLE" --assignee "$GITHUB_REPOSITORY_OWNER" --body "$note"
+          elif [ $(( $(date -u +%s) - $(date -u -d "$updated" +%s) )) -ge 3600 ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$note"
+          fi
+          exit 1 # the run shows red; GitHub also emails the author about failed scheduled runs
+
+      - name: Alert on low credits
+        if: ${{ steps.probe.outputs.ok == '1' && steps.probe.outputs.credits_ok != 'true' }}
+        env:
+          DETAIL: ${{ steps.probe.outputs.detail }}
+          OPEN: ${{ steps.issues.outputs.credit }}
+        run: |
+          if [ -z "${OPEN%% *}" ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$CREDIT_TITLE" --assignee "$GITHUB_REPOSITORY_OWNER" \
+              --body "CoinGecko credits are below the floor or unknown at $(date -u +%Y-%m-%dT%H:%M:%SZ). New checks are paused; samples and receipts still work. Detail: $DETAIL"
+          fi

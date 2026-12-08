@@ -100,3 +100,19 @@ B5's example reads `0.0₄5123` as 0.000005123 (the subscript adds zeros after "
 - **Gaps.** Windows merge when consecutive minute starts are at most 2 min apart (at most one infeasible minute between); the same rule merges same-token windows across pools. "More than 30 min away" is measured between window edges.
 - **Fetching.** Hours are loaded across doubled-feasible days (a superset of B6's feasible days) so the near-miss test needs no second hour pass. Minute calls request only the rows needed (same number of calls as B6's "limit = 1000"). `before_timestamp` = last needed start + 59 s (the T02 probe returned the candle starting 38 s before `before_timestamp` 1794145418, closing that open item).
 - (T18 review) "After the window" starts at b + 60 s, the end of the window's last minute, for U, D and liquidity alike (B7 writes (b, now] with b a minute start). Liquidity events are counted once each (by event id); a repeated cursor or a failure after the first page ends the scan with the sum marked "at least".
+
+## Q19 (T19) Check pipeline readings
+
+- Failures of the service itself are not results: OCR unconfigured or failing, and the credit floor, answer HTTP 503 with a plain message (the benchmark scores them as ERROR, never CAN'T DATE). Nothing is cached for them.
+- CAN'T DATE results caused by a passing outage (`data_timeout`, `data_unavailable`) are not cached; every other result is cached by image SHA-256 and returned with `cached: true` and the original analysis time.
+- An OHLCV response whose base token is not the requested token is refused (`data_unavailable`), so a price can never be read inverted.
+- Market cap is not turned into a level constraint until a fixed total supply is known for the token (B6); it is extracted and shown, not used.
+- AFTER runs only for DATED (Q17); if its own calls hit the budget or fail, the dating stands and `after_error` says why.
+- The bundle carries the search trace (feasible days, hours, windows per pool) and the OCR pass-2 status, for "How we know".
+
+## Q21 (T08) OCR pass 2 and Vision limits
+
+- The 2× header crop is done for PNG with Node built-ins (`backend/src/png.ts`: inflate, unfilter, crop, nearest-neighbour 2×, deflate; exact and reproducible). Android screenshots are PNG. JPEG and WebP need an image decoder not in B2, so for them pass 2 is unavailable (`crop_unavailable`), every number fails two-pass agreement and the check is CAN'T DATE. That includes the Telegram-compressed transforms (T35), which then count as abstentions. Approving an image library (for example `sharp`, pinned) is your decision (ACTIONS).
+- A second Vision call on the full image is not used as "pass 2": the same pixels through the same recogniser would agree by construction, and B5 specifies the 2× crop.
+- Images larger than 7.8 MB are refused by OCR (`too_large`): Vision's JSON request limit is 10 MB and base64 adds a third. Uploads stay capped at 8 MB (B4), so 7.8–8 MB images answer 503.
+- Pass-1 failures make the check answer 503 (`ocr_unavailable`, or 504 on the deadline); pass-2 failures are recorded in the bundle as a status code.

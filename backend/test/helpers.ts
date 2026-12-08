@@ -10,7 +10,7 @@ export interface FakeReply {
 
 export interface FakeFetch {
   fetch: typeof fetch;
-  requests: { url: URL; headers: Record<string, string> }[];
+  requests: { url: URL; headers: Record<string, string>; body: string | null }[];
 }
 
 /** A fetch that answers from a routing function and records every request. */
@@ -18,7 +18,8 @@ export function fakeFetch(route: (url: URL, n: number) => FakeReply): FakeFetch 
   const requests: FakeFetch['requests'] = [];
   const f = (async (input: string | URL | Request, init?: RequestInit) => {
     const url = new URL(input instanceof Request ? input.url : input.toString());
-    requests.push({ url, headers: Object.fromEntries(new Headers(init?.headers).entries()) });
+    const sent = init?.body === undefined || init.body === null ? null : init.body instanceof URLSearchParams ? init.body.toString() : typeof init.body === 'string' ? init.body : '[binary]';
+    requests.push({ url, headers: Object.fromEntries(new Headers(init?.headers).entries()), body: sent });
     const reply = route(url, requests.length);
     if (reply.fail) throw new TypeError('fetch failed');
     const body = typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body ?? {});

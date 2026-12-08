@@ -24,3 +24,13 @@ export class CoinGeckoHttpError extends Error {
     this.path = path;
   }
 }
+
+/** OCR could not produce a reading. Messages are fixed codes: never image text or key material. */
+export class OcrUnavailableError extends Error {
+  readonly code: 'credentials' | 'http' | 'malformed' | 'too_large' | 'crop_unavailable' | 'timeout';
+  constructor(code: OcrUnavailableError['code'], detail = '') {
+    super(detail ? `ocr ${code} ${detail}` : `ocr ${code}`);
+    this.name = 'OcrUnavailableError';
+    this.code = code;
+  }
+}

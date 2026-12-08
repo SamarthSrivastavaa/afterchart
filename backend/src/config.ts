@@ -16,6 +16,8 @@ const EnvSchema = z.object({
   GIT_COMMIT: z.string().optional(),
   /** Git tag of the method, e.g. method-v1.0.0. */
   METHOD_TAG: z.string().default('untagged'),
+  /** Proxies in front of the service that append to X-Forwarded-For (Render: 1). Q25. */
+  TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
   /** Refuse new uncached checks below this many remaining credits (B4). */
   CREDIT_FLOOR: z.coerce.number().int().nonnegative().default(50_000),
   /** Path to the Google service-account JSON for Cloud Vision (outside the repo). */

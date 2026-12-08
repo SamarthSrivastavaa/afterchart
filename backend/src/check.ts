@@ -14,7 +14,7 @@ import { findCandidates, type Candidate, type CandidateResult } from './candidat
 import { CheckBudget, creditGuard, type Candle, type CoinGecko, type Timeframe } from './coingecko.ts';
 import type { MethodConfig } from './config.ts';
 import { getCheckByImage, insertCheckOnce, type Db, type StoredCheck } from './db.ts';
-import { BudgetExceededError, CoinGeckoHttpError, DeadlineExceededError } from './errors.ts';
+import { BudgetExceededError, CoinGeckoHttpError, DeadlineExceededError, OcrUnavailableError } from './errors.ts';
 import { matchPools, planCalls, widthMinutes, type CandleSource, type Constraints, type MatchResult, type PoolTrace, type Window } from './match.ts';
 import { twoPassOcr, type Cropper, type Vision } from './ocr.ts';
 import { detectSource } from './sources/index.ts';
@@ -67,7 +67,7 @@ export interface CheckResult {
 
 /** Why no result could be produced (not a CAN'T DATE: the service itself failed). */
 export class CheckError extends Error {
-  readonly code: 'ocr_unavailable' | 'credit_floor' | 'data_timeout';
+  readonly code: 'ocr_unavailable' | 'credit_floor' | 'data_timeout' | 'unreadable_image';
   readonly status: number;
   constructor(code: CheckError['code'], status: number) {
     super(code);
@@ -254,7 +254,9 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
       budget.deadlineMs,
     );
   } catch (e) {
-    throw e instanceof DeadlineExceededError ? new CheckError('data_timeout', 504) : new CheckError('ocr_unavailable', 503);
+    if (e instanceof DeadlineExceededError) throw new CheckError('data_timeout', 504);
+    if (e instanceof OcrUnavailableError && e.code === 'bad_image') throw new CheckError('unreadable_image', 422);
+    throw new CheckError('ocr_unavailable', 503);
   }
   // A second pass lost to the deadline or an outage is a service failure, not a result:
   // without it every number fails two-pass agreement, and caching that would pin a wrong refusal.

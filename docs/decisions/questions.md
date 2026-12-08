@@ -137,3 +137,11 @@ PROTOCOL section 1 corrects T\* by the session offset when it exceeds 2 s. Readi
 - A number counts as a constraint only when both OCR passes read it and agreed, enforced by the pipeline whatever the parser does; the ticker is used only when read.
 - AFTER reuses the window's minute candles already fetched by the matching (B3 step 6).
 - (Q24, T20 review) A second OCR pass lost to the check deadline answers 504, and one lost to a Vision outage 503: both are service failures, never cached (without pass 2 every number would fail two-pass agreement and the refusal would stick to the image). Pass 2 missing because the image cannot be cropped or has no header stays a result.
+
+## Q25 (T20) Per-client limits
+
+- The client for a limit is the address `TRUSTED_PROXY_HOPS` entries from the right of X-Forwarded-For (each trusted proxy appends what it saw; earlier entries are whatever the client sent), else the socket address; IPv6 is grouped by /64. Default 1 (Render's proxy). If Render sits behind another appending proxy, the value must be raised; this is verified on the deployed service (ACTIONS).
+- Every POST to /v1/checks counts toward 20 per 10 min, including cache hits and 400/415 refusals: the limit runs before the body is read (cheap refusals) and cannot know cache status. 413s from the body limit are refused before it.
+- `/health/deep` (which writes to disk) is limited to 60 per client per hour.
+- Server time (`server_ms`) starts once the upload is in memory and is reported on results and on 422/503/504 service errors, never inside the bundle or the stored result. Uploads are cut after 60 s (`requestTimeout`).
+- A file Vision rejects as not decodable (INVALID_ARGUMENT) answers 422 "This file could not be read as an image.", not cached.

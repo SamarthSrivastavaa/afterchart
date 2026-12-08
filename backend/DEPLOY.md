@@ -19,6 +19,7 @@ Render Starter web service with a persistent disk (PLAN.md B2, B4).
    - `DB_PATH=/var/data/afterchart.db`
    - `METHOD_TAG=untagged` (set to `method-v1.0.0` at the freeze)
    - `CREDIT_FLOOR=50000`
+   - `TRUSTED_PROXY_HOPS=1` (proxies that append to X-Forwarded-For; see the check below)
    - `SOLANA_DEVNET_RPC_URL`, `SOLANA_MAINNET_RPC_URL`
 5. **Secret Files** → add `vision.json` with the Google service-account JSON, then set `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vision.json`.
 6. Deploy.
@@ -35,6 +36,14 @@ git log -1 --format=%H -- backend   # compare with "commit"
 With the root directory set to `backend`, Render skips auto-deploys for commits that touch nothing under `backend/`, so compare with the last commit that changed `backend/`, not `HEAD`. A service with a disk has no zero-downtime deploys: expect a few seconds of 5xx during each deploy (the monitor's "two consecutive failures" rule allows for this).
 
 Paste both outputs into `docs/decisions/<date>.md`.
+
+**Client-IP check (T20, Q25).** From one machine, send 21 checks with a different forged header each time; the 21st must answer 429:
+
+```powershell
+1..21 | % { curl.exe -s -o NUL -w "%{http_code} " -H "X-Forwarded-For: 10.9.$_.1" -F "image=@any.png" "$API/v1/checks" }
+```
+
+If all 21 pass, raise `TRUSTED_PROXY_HOPS` by one and repeat. Also add `TRUSTED_PROXY_HOPS=1` to `/.env.example` (the assistant can no longer read that file).
 
 ## At the freeze (T40)
 

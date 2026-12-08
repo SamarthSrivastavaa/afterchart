@@ -21,6 +21,7 @@ const app = createApp({
   db,
   dbPath: env.DB_PATH,
   cg,
+  trustedProxyHops: env.TRUSTED_PROXY_HOPS,
   check: {
     vision,
     cropper: pngCropper, // PNG only; JPEG/WebP: PLACEHOLDER(T08), see docs/ACTIONS-FOR-ME.md
@@ -29,6 +30,8 @@ const app = createApp({
   },
 });
 
-serve({ fetch: app.fetch, port: env.PORT }, (info) => {
+const server = serve({ fetch: app.fetch, port: env.PORT }, (info) => {
   console.log(`afterchart backend listening on :${info.port}`);
-});
+}) as import('node:http').Server;
+// A slow upload may not hold a connection for Node's default 300 s.
+server.requestTimeout = 60_000;

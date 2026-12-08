@@ -119,6 +119,7 @@ export function parseVisionResponse(json: unknown): OcrResult {
   if (!parsed.success) throw new OcrUnavailableError('malformed');
   const r = parsed.data.responses[0];
   if (!r) throw new OcrUnavailableError('malformed');
+  if (r.error?.code === 3) throw new OcrUnavailableError('bad_image'); // INVALID_ARGUMENT: not a decodable image
   if (r.error?.code) throw new OcrUnavailableError('http', `image error ${r.error.code}`);
   const words: OcrWord[] = [];
   let width: number | null = null;

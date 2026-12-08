@@ -363,3 +363,117 @@ describe('constraintsFrom', () => {
     expect(constraints.level).toBeUndefined();
   });
 });
+
+describe('T20 hardening', () => {
+  const send = (app: ReturnType<typeof setup>['app'], xff?: string) => {
+    const fd = new FormData();
+    fd.append('image', new File([PNG], 'a.png'));
+    return app.request('/v1/checks', { method: 'POST', body: fd, headers: xff ? { 'x-forwarded-for': xff } : {} });
+  };
+
+  it('20 checks per client per 10 minutes, exact Retry-After, a 429 makes no OCR or data calls; the window slides', async () => {
+    let ocrCalls = 0;
+    const counting: Vision = { annotate: async () => { ocrCalls++; return ocrWith('nothing').annotate(new Uint8Array()); } };
+    const s = setup({ vision: counting });
+    for (let i = 0; i < 20; i++) expect((await send(s.app, '203.0.113.9')).status).toBe(200);
+    const before = { ocr: ocrCalls, data: s.ff.requests.length };
+    const blocked = await send(s.app, '203.0.113.9');
+    expect(blocked.status).toBe(429);
+    expect(blocked.headers.get('retry-after')).toBe('600');
+    expect(await blocked.json()).toMatchObject({ error: 'rate_limited' });
+    expect({ ocr: ocrCalls, data: s.ff.requests.length }).toEqual(before);
+    s.clock.advance(600_000);
+    expect((await send(s.app, '203.0.113.9')).status).toBe(200);
+  });
+
+  it('a forged first X-Forwarded-For hop does not escape the limit; the proxy-appended hop is the client', async () => {
+    const s = setup();
+    for (let i = 0; i < 20; i++) expect((await send(s.app, `10.9.${i}.1, 203.0.113.9`)).status).toBe(200);
+    expect((await send(s.app, '10.9.99.1, 203.0.113.9')).status).toBe(429);
+    expect((await send(s.app, '10.9.99.1, 198.51.100.7')).status).toBe(200);
+  });
+
+  it('clientIp: trusted hops from the right, socket fallback, IPv6 grouped by /64', async () => {
+    const { clientIp } = await import('../src/server.ts');
+    expect(clientIp(' 1.1.1.1 , 2.2.2.2 ', undefined, 1)).toBe('2.2.2.2');
+    expect(clientIp('1.1.1.1, 2.2.2.2, 3.3.3.3', undefined, 2)).toBe('2.2.2.2');
+    expect(clientIp(undefined, '::ffff:192.0.2.5', 1)).toBe('192.0.2.5');
+    expect(clientIp(undefined, undefined, 1)).toBe('unknown');
+    expect(clientIp('2001:db8:1:2:aaaa::1', undefined, 1)).toBe(clientIp('2001:db8:1:2:bbbb::9', undefined, 1));
+    expect(clientIp('2001:db8:1:2::1', undefined, 1)).not.toBe(clientIp('2001:db8:1:3::1', undefined, 1));
+  });
+
+  it('RateLimiter memory is bounded: idle keys are swept once per window, and the oldest key goes beyond the cap', async () => {
+    const { RateLimiter } = await import('../src/server.ts');
+    const l = new RateLimiter(2, 1000, 3);
+    for (const k of ['a', 'b', 'c', 'd']) l.take(k, 0);
+    expect(l.size).toBe(3); // 'a' evicted
+    l.take('e', 1000); // sweep: a–d are idle
+    expect(l.size).toBe(1);
+  });
+
+  it('server time comes with results and service errors, never inside the bundle or the stored result', async () => {
+    const slow: Vision = { annotate: async () => ocrWith('TESTSRC PRICE').annotate(new Uint8Array()) };
+    const s = setup({ parser: spikeParser(), vision: slow });
+    const r = await json(await upload(s.app));
+    expect(typeof r.server_ms).toBe('number');
+    expect(r.bundle.server_ms).toBeUndefined();
+    expect(sha(canonicalJson(r.bundle))).toBe(r.bundle_hash);
+    expect((await json(await s.app.request(`/v1/checks/${r.id}`))).server_ms).toBeUndefined();
+    const down: Vision = { annotate: async () => { throw new OcrUnavailableError('http'); } };
+    expect(typeof (await json(await upload(setup({ parser: spikeParser(), vision: down }).app))).server_ms).toBe('number');
+  });
+
+  it('a file Vision cannot decode answers 422 unreadable_image, not cached', async () => {
+    const bad: Vision = { annotate: async () => parseVisionResponse({ responses: [{ error: { code: 3 } }] }) };
+    const s = setup({ parser: spikeParser(), vision: bad });
+    const res = await upload(s.app);
+    expect(res.status).toBe(422);
+    expect(await res.json()).toMatchObject({ error: 'unreadable_image', message: 'This file could not be read as an image.' });
+    expect(s.db.prepare('SELECT COUNT(*) AS n FROM checks').get()).toEqual({ n: 0 });
+  });
+
+  it('/health/deep is limited to 60 per client per hour', async () => {
+    const s = setup();
+    for (let i = 0; i < 60; i++) await s.app.request('/health/deep', { headers: { 'x-forwarded-for': '203.0.113.9' } });
+    expect((await s.app.request('/health/deep', { headers: { 'x-forwarded-for': '203.0.113.9' } })).status).toBe(429);
+  });
+
+  it('unexpected errors answer a generic 500 and log only the error name', async () => {
+    const boom: SourceParser = { ...spikeParser(), parse: () => { throw new Error('WALLET BALANCE 123'); } };
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (...a: unknown[]) => { logged.push(a.map(String).join(' ')); };
+    try {
+      const res = await upload(setup({ parser: boom }).app);
+      expect(res.status).toBe(500);
+      expect(await res.text()).not.toContain('WALLET');
+    } finally {
+      console.error = original;
+    }
+    expect(logged.join('\n')).not.toContain('WALLET');
+    expect(logged).toEqual(['unhandled Error']);
+  });
+
+  it("a deadline mid-matching is CAN'T DATE data_timeout, and mid-AFTER keeps DATED with after_error; neither is cached", async () => {
+    // The fake transport takes 31 s and then fails, so the check's 30 s deadline passes mid-call.
+    const stalling = (path: string) => {
+      const ref: { clock?: ReturnType<typeof manualClock> } = {};
+      const s = setup({ parser: spikeParser(), route: (u) => {
+        if (!u.pathname.includes(path)) return undefined;
+        ref.clock!.advance(31_000);
+        return { status: 0, fail: true };
+      } });
+      ref.clock = s.clock;
+      return s;
+    };
+    const m = stalling('/ohlcv/hour');
+    expect(await json(await upload(m.app))).toMatchObject({ state: 'CANT_DATE', reason: 'data_timeout' });
+    expect(m.db.prepare('SELECT COUNT(*) AS n FROM checks').get()).toEqual({ n: 0 });
+    const a = stalling('/pools/multi/');
+    const r = await json(await upload(a.app));
+    expect(r.state).toBe('DATED');
+    expect(r.bundle.after_error).toBe('data_timeout');
+    expect(a.db.prepare('SELECT COUNT(*) AS n FROM checks').get()).toEqual({ n: 0 });
+  });
+});

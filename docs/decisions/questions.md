@@ -57,3 +57,19 @@ B4 says retries honour `Retry-After`. Reading: a `Retry-After` above 5 s is hono
 ## Q11 (T07) `/health/deep` access
 
 B4 says `/health/deep` is "for the monitor only". It has no secret in its output (plan, credits remaining, disk state). Reading: it stays unauthenticated; per-IP limits come with T20.
+
+## Q12 (T10) The 5-candidate cap when a fragment is visible
+
+B6: "If more than 5 remain and no fragment is visible, CAN'T DATE … Otherwise evaluate at most 5". With a fragment visible and more than 5 pools left (a token-address fragment keeps every pool of that token: the real Blip search has 9 pools of one token), "evaluate at most 5" would need a choice B6 does not specify, and B6 forbids silently assuming the most liquid pool. Reading: more than 5 remaining pools is always CAN'T DATE "too many tokens with this ticker". If the T03 survey shows sources print the token address (not the pair address), revisit: evaluating every pool of one token in order of reserve is the alternative, at more calls.
+
+## Q13 (T10) Missing ticker
+
+B6's search needs a ticker. Reading: an unreadable ticker ends the check as CAN'T DATE (`no_ticker`) without calling CoinGecko. The full-address fallback (T10 "if it fails") runs only after a ticker search found nothing or nothing matching the fragment.
+
+## Q14 (T09) Two-pass agreement is strict
+
+B5 says both passes must agree on every digit, and also that a letter inside a number is unreadable "unless the second pass reads a digit there". The second clause would let one pass decide a digit alone. Reading: strict. Any disagreement (digits, sign, suffix, notation) makes the field unreadable; only extra nulls, never wrong values. `passAgreement` returns the reason for the evidence bundle.
+
+## Q15 (T09) Subscript-zero convention and per-source printing options
+
+B5's example reads `0.0₄5123` as 0.000005123 (the subscript adds zeros after "0.0"). Several chart apps instead count every zero after the point (0.00005123). Getting this wrong makes every small price 10× off. Reading: the parser refuses subscripts until a source's convention is set, and the convention is decided per source from a T03 capture cross-checked against market cap ÷ supply. Likewise `$`, K/M/B suffix and thousands commas are per-source options from the survey, defaulting to the strict choice (commas off: OCR swaps `.` and `,`). Non-canonical numbers (leading zeros, subscripts for fewer than 3 zeros, values below 1e-30) are unreadable.

@@ -1,0 +1,14 @@
+{
+  "capture_id": "2026-12-08-S1-01",
+  "network": "solana",
+  "pool": "<pool address from the manifest>",
+  "token": "<token address from the manifest>",
+  "t_star_utc": "2026-12-08T16:45:30Z",
+  "printed": {
+    "price": "$0.001234",
+    "m5": "+1.2%",
+    "h1": "-3.45%",
+    "h6": "+12.3%",
+    "h24": "+150%"
+  }
+}

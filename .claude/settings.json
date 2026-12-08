@@ -5,6 +5,8 @@
       "Read(.env)",
       "Read(.env.local)",
       "Read(.env.production)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
       "Read(**/*.keystore)",
       "Read(**/*.jks)",
       "Read(**/*service-account*.json)",

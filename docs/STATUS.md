@@ -1,42 +1,44 @@
 # Task status
 
-Statuses: **done** (acceptance met, committed), **done-with-placeholder** (code complete and committed; a real input is still missing, marked `PLACEHOLDER(T##)` in code or PENDING in docs), **built-awaiting-review** (written and tested, not committed until its subagent review runs), **blocked-on-me** (needs the builder), **not started**.
+Updated Dec 9, 2026. Commit hashes are those after the Dec 9 history rewrite (PLAN.md removed from history).
 
-Evidence lines are in `docs/decisions/2026-12-08.md`; readings in `docs/decisions/questions.md`.
+Statuses: **done** (acceptance met, committed), **done-with-placeholder** (code complete and committed; a real input is still missing, marked `PLACEHOLDER(T##)` in code or PENDING in docs), **blocked-on-me** (needs the builder), **not started**.
+
+Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md` and `2026-12-09.md`; readings in `docs/decisions/questions.md` (Q1–Q29). Suite at `e672acd`: 13 test files, 262 tests, green.
 
 | Task | Status | Evidence | What remains |
 | --- | --- | --- | --- |
 | T01 | blocked-on-me | CoinGecko key works (T02 calls returned 200) | Devnet SOL, Vision service account, Render account, `/key` output in the log |
-| T02 | done | `62902db`, `7862f97` | — |
-| T03 | blocked-on-me | `8c77b54` (`docs/sources.md` template) | Survey screenshots and the filled table |
-| T04 | done-with-placeholder | `38059cc` (PROTOCOL v0, template), `ce60feb` (manifest reader, pool checker) | Your part: file-name pattern and copy method in PROTOCOL, time.is offset, push, 8–10 dev captures, pool check |
-| T05 | done-with-placeholder | `2835570` (`scripts/mini-match/run.ts`, verified offline) | Your 3 hand-typed dev cases and the run (gate G1 part 1) |
+| T02 | done | `6d48796`, `8948842` | — |
+| T03 | blocked-on-me | `8c9b158` (`docs/sources.md` template) | Survey screenshots and the filled table |
+| T04 | done-with-placeholder | `2bfa8ea`, `e738c33`; PROTOCOL clarified in `a508043` (Q22, Q23) | Your part: file-name pattern and copy method in PROTOCOL, time.is offset, push, 8–10 dev captures, pool check |
+| T05 | done-with-placeholder | `47686d7` (verified offline) | Your 3 hand-typed dev cases and the run (gate G1 part 1) |
 | T06 | blocked-on-me | — | `npx solana-mobile@latest create` (interactive) |
-| T07 | done-with-placeholder | `1e270e8`, `6bd50c7` | Render deploy and `/health`, `/health/deep` outputs |
-| T08 | done-with-placeholder | `8fc8754` | Credentials; OCR for every dev capture; JPEG/WebP crop needs an image-library decision |
-| T09 | done-with-placeholder | `32cc250` (interval rules) | Source parser: PLACEHOLDER(T09) in `backend/src/sources/index.ts`, needs the T03 survey |
-| T10 | done-with-placeholder | `728e8bb` | Acceptance on dev captures with a visible fragment |
-| T11 | done | `7e2f3fd` (soundness, never-confidently-wrong and call-cap properties) | — |
-| T12 | built-awaiting-review | `benchmark/runner/{run,score,strip}.ts`, `backend/test/score.test.ts` (uncommitted) | Subagent review; then a dev run once T09 and captures exist |
+| T07 | done-with-placeholder | `b6f7ff0`, `e051ffc`, `8a13fb1` | Render deploy and `/health`, `/health/deep` outputs |
+| T08 | done-with-placeholder | `ff8f165`, `8cd2c63`, `e672acd` (sharp for JPEG/WebP) | Credentials; OCR for every dev capture, 10 fields spot-checked |
+| T09 | done-with-placeholder | `344c4e7` (interval rules) | Source parser: `PLACEHOLDER(T09)` in `backend/src/sources/index.ts`, needs the T03 survey |
+| T10 | done-with-placeholder | `f82d393` | Acceptance on dev captures with a visible fragment |
+| T11 | done | `929f902` | — |
+| T12 | done-with-placeholder | `a508043`, `76e7f62` | A dev run on real captures ("at least one correct DATED") needs T09 and captures |
 | T13 | blocked-on-me | — | 20 dev captures |
 | T14 | not started | — | Needs dev results (T12 on real captures) |
 | T15 | blocked-on-me | — | Needs T03 to find a second source |
 | T16 | blocked-on-me | — | Dry run needs dev captures, a parser and a deployed backend |
 | T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 |
-| T18 | done | `5740f08` | — |
-| T19 | built-awaiting-review | `backend/src/{check,bundle}.ts`, `sources/`, routes; `backend/test/check.test.ts` (uncommitted) | Subagent review (the first attempt stopped at the usage limit) |
-| T20 | built-awaiting-review | per-IP limit (20/10 min), `server_ms`, generic 500, 30 s deadline across OCR and data; tests in `backend/test/check.test.ts` (uncommitted) | Review; median and p95 latency on dev captures (yours) |
+| T18 | done | `125e983`, `1be6c87` | — |
+| T19 | done | `d65534a`, `4e7cd97` | — |
+| T20 | done-with-placeholder | `3131be4` (`799d6c8` fixed a test it left failing) | Median and p95 latency on dev captures; verify the client-IP hop count on Render |
 | T21 | blocked-on-me | — | Test capture session 1 |
-| T22–T25 | not started | — | App code in `app-src/` (no `app/` yet) |
+| T22–T25 | not started | — | App code (no `app/` yet; T06 first) |
 | T26 | blocked-on-me | — | Gate G3 on the Seeker |
 | T27 | blocked-on-me | — | PnL gate; only if G3 passes before Dec 11 19:00 |
 | T28 | blocked-on-me | — | Test capture session 2 and gallery screenshots |
 | T29 | blocked-on-me | — | Final test captures, hashes, PROTOCOL v1 push |
-| T30 | built-awaiting-review | `backend/src/receipts.ts`, receipt routes, `/r/{hash}`, blockhash proxy, `/privacy`; `backend/test/receipts.test.ts` (13 tests, uncommitted) | Review; a real devnet memo transaction (G4, yours) |
+| T30 | done-with-placeholder | `e78ccd4` (RFC 8032 vectors pass) | A real devnet memo transaction end to end (G4) |
 | T31 | not started | — | App receipt flow |
 | T32 | blocked-on-me | — | Real devnet receipt from the Seeker (gate G4) |
-| T33 | built-awaiting-review | `scripts/verify-receipt.ts` (tested against the app: PASS anchored, FAIL tampered; uncommitted) | Review; run from a fresh clone on another machine (yours) |
-| T34 | built-awaiting-review | `.github/workflows/monitor.yml`, `ci.yml` (uncommitted) | Review; load-test script; repository variable `AFTERCHART_API`; auto-deploy off at the freeze |
+| T33 | done-with-placeholder | `57c274c` | Run from a fresh clone on another machine against the G4 receipt |
+| T34 | done-with-placeholder | `8d7c6c7` | Push, set `AFTERCHART_API`, a green monitor run, the load test with p95 recorded, auto-deploy off at the freeze |
 | T35 | blocked-on-me | — | Transform set from test originals |
 | T36 | — | — | Buffer |
 | T37 | blocked-on-me | — | Fixes on dev captures need the dry run |
@@ -50,7 +52,7 @@ Evidence lines are in `docs/decisions/2026-12-08.md`; readings in `docs/decision
 | T45 | blocked-on-me | — | Device performance |
 | T46 | blocked-on-me | — | Video capture |
 | T47 | blocked-on-me | — | Video edit and upload |
-| T48 | not started | — | README final, store assets (drafts possible) |
+| T48 | not started | — | README final, store assets |
 | T49 | blocked-on-me | — | Final verification |
 | T50 | blocked-on-me | — | Submission |
 | T51 | blocked-on-me | — | Buffer and monitoring |

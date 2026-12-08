@@ -62,7 +62,9 @@ describe('parseVisionResponse', () => {
 
   it('empty image → no words; error entries and malformed bodies throw without quoting content', () => {
     expect(parseVisionResponse({ responses: [{}] }).words).toEqual([]);
-    expect(() => parseVisionResponse({ responses: [{ error: { code: 3, message: 'WALLET BALANCE 123' } }] })).toThrow(/image error 3/);
+    expect(() => parseVisionResponse({ responses: [{ error: { code: 7, message: 'WALLET BALANCE 123' } }] })).toThrow(/image error 7/);
+    // INVALID_ARGUMENT means the file is not a decodable image (T20: 422 unreadable_image)
+    expect(() => parseVisionResponse({ responses: [{ error: { code: 3, message: 'WALLET BALANCE 123' } }] })).toThrow(/^ocr bad_image$/);
     try {
       parseVisionResponse({ responses: 'WALLET BALANCE 123' });
       expect.unreachable();

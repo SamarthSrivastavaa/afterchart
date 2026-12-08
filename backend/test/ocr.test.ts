@@ -248,6 +248,15 @@ describe('PNG crop (Node built-ins only)', () => {
     expect(r.box).toEqual({ x0: 0, y0: 2, x1: 8, y1: 8 });
   });
 
+  it('refuses images above 25 MP before inflating anything', () => {
+    const huge = makePng(1, 1, pixel);
+    // Rewrite IHDR to claim 6000 × 5000 (30 MP); the tiny IDAT is never inflated.
+    new DataView(huge.buffer).setUint32(16, 6000);
+    new DataView(huge.buffer).setUint32(20, 5000);
+    expect(cropScalePng(huge, { x0: 0, y0: 0, x1: 10, y1: 10 }, 2)).toBeNull();
+    expect(decodePng(huge)).toBeNull();
+  });
+
   it('refuses non-PNG, empty boxes and corrupted data instead of guessing', () => {
     expect(cropScalePng(new Uint8Array([0xff, 0xd8, 0xff]), { x0: 0, y0: 0, x1: 1, y1: 1 }, 2)).toBeNull();
     expect(cropScalePng(makePng(4, 4, pixel), { x0: 3, y0: 3, x1: 3, y1: 9 }, 2)).toBeNull();

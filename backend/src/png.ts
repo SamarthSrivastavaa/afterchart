@@ -8,8 +8,11 @@ import { crc32, deflateSync, inflateSync } from 'node:zlib';
 
 const SIG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const CHANNELS: Record<number, number> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
-/** Refuse images over 75 megapixels before inflating (decompression-bomb guard). */
-const MAX_PIXELS = 75_000_000;
+/**
+ * Refuse images over 25 megapixels before inflating (decompression-bomb guard): at 4 bytes a
+ * pixel that bounds one decode near 100 MB on a 512 MB instance. Phone screenshots are ≤ 5 MP.
+ */
+export const MAX_PIXELS = 25_000_000;
 
 export interface IntBox {
   x0: number;

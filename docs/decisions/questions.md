@@ -82,3 +82,20 @@ B5's example reads `0.0₄5123` as 0.000005123 (the subscript adds zeros after "
 - Pools where the ticker is the quote token are rejected (`ticker_is_quote`, B6 keeps base-symbol matches only) and counted in `quoteSideTokens`.
 - A fragment must show at least 6 base58 characters to be used; shorter ones are recorded as ignored. Every used fragment must match the pool or token address, so the T09 parser must emit only pair and token fragments (not wallet or transaction fragments).
 - Budget, deadline, HTTP and parse failures during search end as CAN'T DATE (`search_budget_exceeded`, `data_timeout`, `data_unavailable`).
+
+## Q17 (T18) Which results get AFTER, and details B7 leaves open
+
+- AFTER is computed for DATED results only. SEVERAL MOMENTS lists its windows without AFTER (computing it per window would multiply calls and invite reading one window as the answer).
+- When a DATED window spans pools of one token ("uncertain between X and Y"), AFTER uses the first listed pool and names it.
+- "Hours t in (b, now]" = hour candles whose start is after the window's last minute start and not after the capped horizon end; the hour containing the window is excluded.
+- Liquidity: a 400 from the API, or a DEX other than PumpSwap or Meteora DAMM v2, gives "Liquidity events aren't available for this DEX". For windows before May 2026, the sum covers May 2026 onwards and says so (`coveredFrom`).
+
+## Q18 (T11) Matching readings where B6 is silent
+
+- **Missing data is never evidence.** Below the day level, a unit with no candle is "unknown": kept, checking no constraint, and the window containing it is marked incomplete. Only units that end before the pool's creation (`pool_created_at` from search) are "no record". An incomplete single window, or any candidate pool without a record, ends as CAN'T DATE `incomplete_record`, never DATED. (Review reproduced a confidently wrong DATED when an hour with no minute data was dropped.)
+- **Near-miss test.** A doubled-tolerance window of another token counts at any distance; one of the same token within 30 min joins the pool list ("uncertain between"); one more than 30 min away counts. Any of these makes the result SEVERAL with the extra window marked weaker fit. If the doubled search finds more than 12 hours in a pool, the result is CAN'T DATE `near_miss_inconclusive`.
+- **Width and constraints.** One window wider than W_max → CAN'T DATE `window_too_wide`. Fewer than 3 constraints checked across the window → CAN'T DATE `too_few_constraints_checked` (distinct from B5's extraction-level "too few readable numbers").
+- **All pools without a record** → CAN'T DATE `no_record` (the PLAN's "history starts after this"). HTTP errors from CoinGecko → `data_unavailable`.
+- **Search range.** The day call returns about 6 months; older history is not searched. DATED means "within [searchedFrom, now]", and the trace carries `searchedFrom`.
+- **Gaps.** Windows merge when consecutive minute starts are at most 2 min apart (at most one infeasible minute between); the same rule merges same-token windows across pools. "More than 30 min away" is measured between window edges.
+- **Fetching.** Hours are loaded across doubled-feasible days (a superset of B6's feasible days) so the near-miss test needs no second hour pass. Minute calls request only the rows needed (same number of calls as B6's "limit = 1000"). `before_timestamp` = last needed start + 59 s (the T02 probe returned the candle starting 38 s before `before_timestamp` 1794145418, closing that open item).

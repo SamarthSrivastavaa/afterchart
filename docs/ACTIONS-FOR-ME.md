@@ -47,12 +47,18 @@ Note: `git push` publishes every local commit, including the ones made in this s
    - For 3 fresh dev captures, copy `scripts/mini-match/cases/example.json` to `scripts/mini-match/cases/<capture_id>.json` and type the printed price and % changes exactly as shown (with sign and `%`), plus pool, token and `t_star_utc` (UTC with a trailing `Z`) from the manifest. Subscript digits can be typed in JSON as escapes: `0.0₄5123` is `0.0₄5123`. A case can set `"subscript": "total"` and `"plus_omitted": true` per source. Malformed cases are reported and counted as misses.
    - Run within 24 h of the captures: `$env:COINGECKO_API_KEY = $env:CG; npx tsx scripts/mini-match/run.ts` (add `--subscript additional` or `--subscript total` if the source prints subscript zeros, per `docs/sources.md`; `--plus-omitted` if it omits `+`).
    - Paste the whole output into `docs/decisions/2026-12-08.md`. Pass = "2 of 3" or better on the last line. On a miss, the per-horizon lines show printed versus computed values: note whether the printed % matches the rolling range or only the close-to-close value.
-6. **T06 (before 00:30):** app skeleton. Run `npx solana-mobile@latest create` in the repo root, choose `expo-kit-wallet`, name the project `app`, then follow `app-src/MERGE.md` (written with T22–T25, see STATUS).
+6. **T06 (before 00:30):** app skeleton. Run `npx solana-mobile@latest create` in the repo root, choose `expo-kit-wallet`, name the project `app`. App screens are not written yet (STATUS T22–T25); the merge checklist will come with them.
+7. **Decide: image library for JPEG/WebP header crops (T08, Q21).** PNG screenshots already get their 2× crop with Node built-ins. JPEG and WebP (including Telegram-compressed copies) cannot, so those checks are always CAN'T DATE. Options: (a) approve `sharp` (pinned version) as an addition to B2; (b) accept that JPEG/WebP abstain and say so in the protocol. Write the choice in `docs/decisions/2026-12-08.md`. Unblocks: OCR on non-PNG images.
+8. **Two small config edits only you can make** (CLAUDE.md is read-only on disk; permission settings are yours):
+   - CLAUDE.md "Commands": add `cd backend && npm start` (server; reads `backend/.env`), `npx tsx scripts/mini-match/run.ts` (T05), `npx tsx scripts/check-manifest-pools.ts benchmark/dev/manifest.csv` (T04), `npx tsx scripts/ocr-dev.ts benchmark/dev` (T08). The dev benchmark command is `npx tsx benchmark/runner/run.ts --set dev --api http://localhost:8787` (needs `--api`).
+   - `.claude/settings.json` deny list: `Read(.env)` likely matches only the root file. Consider adding `Read(**/.env)` and `Read(**/.env.*)` (a reviewer's suggestion; `backend/.env` exists).
 
 ## Before the next gate (G1 part 2, Dec 10 14:30)
 
-7. **T07:** deploy the backend to Render, following `backend/DEPLOY.md`. Paste `/health` and `/health/deep` outputs into the decisions log.
-8. **T13 (Dec 9, 20:30):** 20 more dev captures, systematic selection, rows in `benchmark/dev/manifest.csv`.
+9. **T07:** deploy the backend to Render, following `backend/DEPLOY.md`. Paste `/health` and `/health/deep` outputs into the decisions log.
+10. **T08 (after T01):** with the service-account path set, run `npx tsx scripts/ocr-dev.ts benchmark/dev`, then spot-check 10 numeric fields against the screenshots and note them in the decisions log. Check the saved JSON for private text before committing it.
+11. **T13 (Dec 9, 20:30):** 20 more dev captures, systematic selection, rows in `benchmark/dev/manifest.csv`.
+12. **After 23:20 IST tonight (usage limit reset):** ask Claude to run the pending subagent reviews of T19 and T12 and commit them (STATUS "built-awaiting-review").
 
 ## Later
 

@@ -90,14 +90,17 @@ export class TokenBucket {
     this.tokens = Math.min(this.burst, this.tokens + (t - this.last) * this.perMs);
     this.last = t;
   }
-  async take(): Promise<void> {
+  /** Waits for a token; throws DeadlineExceededError if the next token would arrive after `deadlineMs`. */
+  async take(deadlineMs = Number.POSITIVE_INFINITY): Promise<void> {
     for (;;) {
       this.refill();
       if (this.tokens >= 1) {
         this.tokens -= 1;
         return;
       }
-      await this.sleep(Math.ceil((1 - this.tokens) / this.perMs));
+      const wait = Math.ceil((1 - this.tokens) / this.perMs);
+      if (this.now() + wait >= deadlineMs) throw new DeadlineExceededError();
+      await this.sleep(wait);
     }
   }
 }
@@ -227,7 +230,8 @@ export function createCoinGecko(deps: CoinGeckoDeps) {
     const deadline = budget?.deadlineMs ?? Number.POSITIVE_INFINITY;
     for (let attempt = 0; ; attempt++) {
       if (now() >= deadline) throw new DeadlineExceededError();
-      await bucket.take();
+      await bucket.take(deadline);
+      if (now() >= deadline) throw new DeadlineExceededError();
       let status = 0;
       let bytes = new Uint8Array();
       let retryAfter: number | null = null;
@@ -245,6 +249,8 @@ export function createCoinGecko(deps: CoinGeckoDeps) {
       }
       const fetchedAtMs = now();
       recordCall(deps.db, fetchedAtMs, path, status, budget?.checkId ?? null);
+      // A transport failure that ends at the check deadline is the deadline, not a data error.
+      if (status === 0 && fetchedAtMs >= deadline) throw new DeadlineExceededError();
       const response: RawResponse = {
         status,
         body: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes),
@@ -257,7 +263,10 @@ export function createCoinGecko(deps: CoinGeckoDeps) {
       // A long Retry-After is honoured by not retrying within this check.
       if (retryAfter !== null && retryAfter > MAX_BACKOFF_MS) return response;
       const wait = retryAfter ?? Math.min(MAX_BACKOFF_MS, 500 * 2 ** attempt * (0.5 + random()));
-      if (now() + wait >= deadline) return response;
+      if (now() + wait >= deadline) {
+        if (status === 0) throw new DeadlineExceededError(); // no answer, and no time left to ask again
+        return response;
+      }
       await sleep(wait);
     }
   }

@@ -280,3 +280,32 @@ describe('token bucket', () => {
     expect(maxInWindow).toBeGreaterThanOrEqual(440);
   });
 });
+
+describe('deadline classification (T20 review)', () => {
+  it('a transport failure that ends at the deadline is a DeadlineExceededError, not a status-0 response', async () => {
+    const clock = manualClock();
+    const deadline = clock.now() + 5_000;
+    const cg = createCoinGecko({
+      apiKey: KEY, baseUrl: BASE, db: memDb(), now: clock.now, sleep: clock.sleep, random: () => 0.5,
+      fetch: (async () => {
+        clock.advance(5_000); // the deadline-capped signal fires
+        throw new DOMException('timeout', 'TimeoutError');
+      }) as typeof fetch,
+    });
+    await expect(cg.get('x', {}, new CheckBudget(60, null, deadline), 'none')).rejects.toBeInstanceOf(DeadlineExceededError);
+  });
+
+  it('a network failure with no time left to retry is a DeadlineExceededError', async () => {
+    const clock = manualClock();
+    const { cg } = { cg: createCoinGecko({ apiKey: KEY, baseUrl: BASE, db: memDb(), now: clock.now, sleep: clock.sleep, random: () => 0.5, fetch: fakeFetch(() => ({ status: 0, fail: true })).fetch }) };
+    await expect(cg.get('x', {}, new CheckBudget(60, null, clock.now() + 300), 'none')).rejects.toBeInstanceOf(DeadlineExceededError);
+  });
+
+  it('the token bucket never waits past the deadline', async () => {
+    const clock = manualClock();
+    const bucket = new TokenBucket({ burst: 1, perMinute: 60 }, clock.now, clock.sleep);
+    await bucket.take(clock.now() + 500);
+    await expect(bucket.take(clock.now() + 500)).rejects.toBeInstanceOf(DeadlineExceededError); // next token in 1 s
+    await bucket.take(clock.now() + 2_000);
+  });
+});

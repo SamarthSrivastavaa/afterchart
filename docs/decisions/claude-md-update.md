@@ -21,3 +21,23 @@ One-time setup, from the repo root: `npm install; cd backend; npm install; cd ..
 ```
 
 Changes from the current list: adds the setup line, the server, the four scripts and the receipt verifier; the dev benchmark command now needs `--api`.
+
+Also add the load test to that list:
+
+```markdown
+- Load test (T34): `npx tsx scripts/load-test.ts --api <backend URL>` (dev images only; see Q28 for the per-client limit)
+```
+
+## "Rules" section: one line to replace
+
+The freeze line should also cover the OCR crop and its pinned library, since they decide what pass 2 sees (docs/decisions/2026-12-09.md, `sharp` decision). Replace:
+
+```markdown
+- After tag `method-v1.0.0`: no changes to `backend/src/match.ts`, `intervals.ts`, `sources/` or `backend/config/`.
+```
+
+with:
+
+```markdown
+- After tag `method-v1.0.0`: no changes to `backend/src/match.ts`, `intervals.ts`, `sources/`, `ocr.ts`, `png.ts`, `backend/config/`, or the `sharp` version in `backend/package.json`.
+```

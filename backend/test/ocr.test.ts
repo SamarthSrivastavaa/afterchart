@@ -1,11 +1,17 @@
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { deflateSync, crc32 } from 'node:zlib';
 import fc from 'fast-check';
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { DeadlineExceededError } from '../src/errors.ts';
 import {
   MAX_OCR_IMAGE_BYTES,
   OcrUnavailableError,
+  SHARP_EXPECTED,
+  assertSharpPinned,
+  imageCropper,
+  sharpCropper,
+  sharpInfo,
   VISION_URL,
   createVision,
   loadServiceAccount,
@@ -293,5 +299,89 @@ describe('twoPassOcr', () => {
     const second: Vision = { annotate: async () => { if (n++ === 1) throw new OcrUnavailableError('http'); return read('p'); } };
     expect((await twoPassOcr(png, second, ok, () => ({ x0: 0, y0: 0, x1: 1, y1: 1 }))).pass2Status).toBe('ocr_unavailable');
     await expect(twoPassOcr(png, failing, ok, () => null, 1)).rejects.toBeInstanceOf(DeadlineExceededError); // pass 1 failures throw
+  });
+});
+
+describe('JPEG and WebP crop (sharp)', () => {
+  const W = 24;
+  const H = 16;
+  const raw = Buffer.alloc(W * H * 3);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) raw.set([(x * 10) & 255, (y * 15) & 255, ((x + y) * 7) & 255], (y * W + x) * 3);
+  const rgb = () => sharp(raw, { raw: { width: W, height: H, channels: 3 } });
+  const jpeg = async () => new Uint8Array(await rgb().jpeg({ quality: 95 }).toBuffer());
+  const webp = async () => new Uint8Array(await rgb().webp({ lossless: true }).toBuffer());
+
+  it('crops and doubles with nearest neighbour: each output pixel equals its decoded source pixel', async () => {
+    for (const img of [await jpeg(), await webp()]) {
+      const decoded = await sharp(img).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      const r = await imageCropper.cropAndScale(img, { x0: 3.4, y0: 2, x1: 15.2, y1: 9 }, 2);
+      expect(r.box).toEqual({ x0: 3, y0: 2, x1: 16, y1: 9 });
+      const out = await sharp(r.bytes).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+      expect([out.info.width, out.info.height]).toEqual([26, 14]);
+      for (let y = 0; y < 14; y++) for (let x = 0; x < 26; x++) {
+        const o = (y * 26 + x) * 3;
+        const i = ((2 + (y >> 1)) * W + 3 + (x >> 1)) * 3;
+        expect([out.data[o], out.data[o + 1], out.data[o + 2]]).toEqual([decoded.data[i], decoded.data[i + 1], decoded.data[i + 2]]);
+      }
+    }
+  });
+
+  it('clamps boxes partly outside the image; a box wholly outside, or a non-integer scale, is crop_unavailable', async () => {
+    const img = await jpeg();
+    expect((await imageCropper.cropAndScale(img, { x0: -5, y0: -2.5, x1: 99, y1: 8 }, 2)).box).toEqual({ x0: 0, y0: 0, x1: W, y1: 8 });
+    await expect(imageCropper.cropAndScale(img, { x0: 100, y0: 100, x1: 120, y1: 120 }, 2)).rejects.toThrow(/crop_unavailable/);
+    await expect(imageCropper.cropAndScale(img, { x0: 0, y0: 0, x1: 4, y1: 4 }, 1.5)).rejects.toThrow(/crop_unavailable/);
+  });
+
+  it('keeps alpha for WebP', async () => {
+    const rgba = new Uint8Array(await sharp({ create: { width: 8, height: 8, channels: 4, background: { r: 1, g: 2, b: 3, alpha: 0.5 } } }).webp({ lossless: true }).toBuffer());
+    const r = await imageCropper.cropAndScale(rgba, { x0: 0, y0: 0, x1: 4, y1: 4 }, 2);
+    expect((await sharp(r.bytes).metadata()).channels).toBe(4);
+  });
+
+  it('refuses outputs above 25 MP and inputs above 25 MP', async () => {
+    const flat = (w: number, h: number) => sharp({ create: { width: w, height: h, channels: 3, background: { r: 9, g: 9, b: 9 } } }).jpeg().toBuffer();
+    const big = new Uint8Array(await flat(5000, 5000));
+    await expect(imageCropper.cropAndScale(big, { x0: 0, y0: 0, x1: 5000, y1: 5000 }, 2)).rejects.toThrow(/crop_unavailable/); // 100 MP out
+    expect((await imageCropper.cropAndScale(big, { x0: 0, y0: 0, x1: 1000, y1: 300 }, 2)).box.x1).toBe(1000);
+    const tooBig = new Uint8Array(await flat(5001, 5000));
+    await expect(imageCropper.cropAndScale(tooBig, { x0: 0, y0: 0, x1: 10, y1: 10 }, 2)).rejects.toThrow(/crop_unavailable/);
+  }, 30_000);
+
+  it('refuses images whose orientation tag is not 1, and formats other than JPEG and WebP', async () => {
+    const rotated = new Uint8Array(await rgb().jpeg().withMetadata({ orientation: 6 }).toBuffer());
+    await expect(imageCropper.cropAndScale(rotated, { x0: 0, y0: 0, x1: 4, y1: 4 }, 2)).rejects.toThrow(/crop_unavailable/);
+    const gif = new Uint8Array(await rgb().gif().toBuffer());
+    await expect(sharpCropper.cropAndScale(gif, { x0: 0, y0: 0, x1: 4, y1: 4 }, 2)).rejects.toThrow(/crop_unavailable/);
+    const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>');
+    await expect(sharpCropper.cropAndScale(svg, { x0: 0, y0: 0, x1: 4, y1: 4 }, 2)).rejects.toThrow(/crop_unavailable/);
+  });
+
+  it('a truncated JPEG: a header above the damage still crops (two-pass agreement still applies); a box in the damaged part is crop_unavailable', async () => {
+    const noisy = Buffer.alloc(64 * 512 * 3);
+    for (let i = 0; i < noisy.length; i++) noisy[i] = (i * 7919) % 251;
+    const tall = new Uint8Array(await sharp(noisy, { raw: { width: 64, height: 512, channels: 3 } }).jpeg({ quality: 90 }).toBuffer());
+    const cut = tall.subarray(0, Math.floor(tall.length * 0.5));
+    expect((await imageCropper.cropAndScale(cut, { x0: 0, y0: 0, x1: 64, y1: 16 }, 2)).box.y1).toBe(16);
+    await expect(imageCropper.cropAndScale(cut, { x0: 0, y0: 480, x1: 64, y1: 500 }, 2)).rejects.toThrow(/crop_unavailable/);
+  });
+
+  it('PNG takes the exact built-in path (byte-identical to png.ts); garbage is crop_unavailable', async () => {
+    const png = makePng(10, 8, (x, y) => [x, y, 0, 255]);
+    const r = await imageCropper.cropAndScale(png, { x0: 0, y0: 0, x1: 4, y1: 4 }, 2);
+    expect(Array.from(r.bytes)).toEqual(Array.from(cropScalePng(png, { x0: 0, y0: 0, x1: 4, y1: 4 }, 2)!.bytes));
+    await expect(imageCropper.cropAndScale(new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]), { x0: 0, y0: 0, x1: 4, y1: 4 }, 2)).rejects.toThrow(/crop_unavailable/);
+  });
+
+  it('the pinned native libvips is loaded', () => {
+    expect(sharpInfo()).toEqual({ sharp: SHARP_EXPECTED.sharp, vips: SHARP_EXPECTED.vips, native: true });
+    expect(() => assertSharpPinned()).not.toThrow();
+  });
+
+  it('pass 2 refused by Vision for size or decoding is a result (crop_unavailable), not an outage', async () => {
+    let n = 0;
+    const v: Vision = { annotate: async () => { if (n++ === 1) throw new OcrUnavailableError('too_large'); return { text: 'p', words: [], width: null, height: null }; } };
+    const ok = { cropAndScale: async (i: Uint8Array, box: { x0: number; y0: number; x1: number; y1: number }) => ({ bytes: i, box }) };
+    expect((await twoPassOcr(new Uint8Array([1]), v, ok, () => ({ x0: 0, y0: 0, x1: 1, y1: 1 }))).pass2Status).toBe('crop_unavailable');
   });
 });

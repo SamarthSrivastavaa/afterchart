@@ -165,3 +165,8 @@ PROTOCOL section 1 corrects T\* by the session offset when it exceeds 2 s. Readi
 - "The credit ledger is checked daily" (B4) is covered by every monitor run: `/health/deep` reports `credits_ok` against `CREDIT_FLOOR`, and low or unknown credits open a separate issue (the service stays 200: low credits pause new checks, not the service).
 - GitHub runs scheduled workflows on a best-effort basis; minutes are free for public repositories. If the repository is private, 96 runs a day exceed the Free plan's minutes in December: switch the cron to every 30 minutes.
 - The load test needs 30 simultaneous checks, more than the 20-per-client limit allows from one address: run it against a local instance, from two networks, or with `TRUSTED_PROXY_HOPS=2` and `--spoof-xff` temporarily on Render.
+- (Q21, update Dec 9) The builder approved `sharp` (pinned 0.35.5, libvips 8.18.7, native build asserted at startup and shown by `/health`). JPEG and WebP now get their 2× header crop; they no longer always abstain. A pass 2 that Vision refuses for size or decoding is recorded as `crop_unavailable` (a property of the image, so CAN'T DATE), not a 503.
+
+## Q29 (T08, sharp) The orientation tag is read only to refuse
+
+CLAUDE.md forbids using EXIF. For JPEG and WebP crops the orientation tag is read for one purpose: if it is not 1, pass 2 is refused (`crop_unavailable`), because the stored pixels and the coordinates Vision reports for pass 1 may then disagree. It never feeds a value, a time or a match. Benchmark images are stripped of EXIF before sending, so this only affects app uploads.

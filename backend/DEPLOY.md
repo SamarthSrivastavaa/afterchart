@@ -9,7 +9,7 @@ Render Starter web service with a persistent disk (PLAN.md B2, B4).
    - **Region:** Singapore.
    - **Root directory:** `backend`
    - **Runtime:** Node. `backend/.node-version` pins 22.20.0 (any 22.x from 22.18 works; the backend runs TypeScript directly). Setting `NODE_VERSION=22.20.0` in the environment does the same.
-   - **Build command:** `npm ci`
+   - **Build command:** `npm ci` (exactly: not `npm install`, and not `--omit=optional`, which would drop sharp's native Linux binary; the server refuses to start without it)
    - **Start command:** `npm start`
    - **Instance type:** Starter (no spin-down). Pay for December up front.
    - **Health check path:** `/health`

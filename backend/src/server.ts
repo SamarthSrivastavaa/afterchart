@@ -93,6 +93,8 @@ export interface AppDeps {
   now?: () => number;
   /** Proxies that append to X-Forwarded-For (TRUSTED_PROXY_HOPS; Render: 1). */
   trustedProxyHops?: number;
+  /** The image library actually loaded (shown by /health). */
+  imageLibrary?: { sharp: string; vips: string; native: boolean };
   /** Devnet and mainnet RPC access for receipts; null when not configured. */
   solana: Solana | null;
   /**
@@ -133,6 +135,7 @@ export function createApp(deps: AppDeps) {
       commit: deps.commit,
       method_version: version,
       config_sha256: deps.method.sha256,
+      image_library: deps.imageLibrary ?? null,
     }),
   );
 

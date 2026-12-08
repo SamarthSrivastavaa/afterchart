@@ -9,9 +9,29 @@
  */
 import { createSign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import sharp from 'sharp';
 import { z } from 'zod';
 import { DeadlineExceededError, OcrUnavailableError } from './errors.ts';
-import { cropScalePng } from './png.ts';
+import { MAX_PIXELS, cropScalePng } from './png.ts';
+
+// One thread and no decoded-image cache: bounded memory on a 512 MB instance, and nothing of
+// an upload kept after the request (B4: images processed in memory and dropped).
+sharp.cache(false);
+sharp.concurrency(1);
+
+/** The pinned image library (B2 addition); checked at startup and shown by /health. */
+export const SHARP_EXPECTED = { sharp: '0.35.5', vips: '8.18.7' } as const;
+
+export function sharpInfo(): { sharp: string; vips: string; native: boolean } {
+  const v = sharp.versions as Record<string, string | undefined>;
+  return { sharp: v.sharp ?? 'unknown', vips: v.vips ?? 'unknown', native: !('emscripten' in v) };
+}
+
+/** Throws unless the pinned native build is loaded (never the WebAssembly fallback). */
+export function assertSharpPinned(): void {
+  const i = sharpInfo();
+  if (i.vips !== SHARP_EXPECTED.vips || !i.native) throw new Error(`image library mismatch: vips ${i.vips}, native ${i.native}`);
+}
 
 export { OcrUnavailableError };
 
@@ -329,17 +349,58 @@ export interface Cropper {
   cropAndScale(image: Uint8Array, box: Box, scale: number): Promise<{ bytes: Uint8Array; box: Box }>;
 }
 
-/**
- * PNG crops with Node built-ins (src/png.ts). JPEG and WebP need an image library that is not
- * in PLAN.md B2: PLACEHOLDER(T08) until one is approved (docs/ACTIONS-FOR-ME.md). For them,
- * pass 2 is unavailable, no field passes two-pass agreement, and the check is CAN'T DATE.
- */
+/** PNG crops with Node built-ins only (src/png.ts): exact and reproducible. */
 export const pngCropper: Cropper = {
   async cropAndScale(image, box, scale) {
     const r = cropScalePng(image, box, scale);
-    if (!r) throw new OcrUnavailableError('crop_unavailable');
+    if (!r || r.bytes.length > MAX_OCR_IMAGE_BYTES) throw new OcrUnavailableError('crop_unavailable');
     return r;
   },
+};
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+const isPng = (b: Uint8Array) => b.length >= 8 && PNG_SIGNATURE.every((v, i) => b[i] === v);
+
+/**
+ * JPEG and WebP crops with `sharp` (B2 addition, docs/decisions/2026-12-09.md): extract the
+ * header box (floored start, ceiled end, clamped), scale with nearest neighbour, encode as
+ * PNG for Vision. Inputs and outputs above 25 MP, and outputs above Vision's size limit, are
+ * refused. An image whose orientation tag is not 1 is refused for pass 2 (its stored and
+ * displayed coordinates may differ from Vision's); the tag is read only to refuse (Q29).
+ */
+export const sharpCropper: Cropper = {
+  async cropAndScale(image, box, scale) {
+    try {
+      const input = sharp(image, { limitInputPixels: MAX_PIXELS, failOn: 'error' });
+      const meta = await input.metadata();
+      if (meta.format !== 'jpeg' && meta.format !== 'webp') throw new Error('format');
+      if (meta.orientation !== undefined && meta.orientation !== 1) throw new Error('orientation');
+      if (!meta.width || !meta.height) throw new Error('no size');
+      const used = {
+        x0: Math.max(0, Math.floor(box.x0)),
+        y0: Math.max(0, Math.floor(box.y0)),
+        x1: Math.min(meta.width, Math.ceil(box.x1)),
+        y1: Math.min(meta.height, Math.ceil(box.y1)),
+      };
+      const w = used.x1 - used.x0;
+      const h = used.y1 - used.y0;
+      if (w <= 0 || h <= 0 || !Number.isInteger(scale) || scale < 1 || w * scale * h * scale > MAX_PIXELS) throw new Error('crop size');
+      const bytes = await input
+        .extract({ left: used.x0, top: used.y0, width: w, height: h })
+        .resize(w * scale, h * scale, { kernel: 'nearest' })
+        .png()
+        .toBuffer();
+      if (bytes.length > MAX_OCR_IMAGE_BYTES) throw new Error('too large for OCR');
+      return { bytes: new Uint8Array(bytes), box: used };
+    } catch {
+      throw new OcrUnavailableError('crop_unavailable');
+    }
+  },
+};
+
+/** The production cropper: PNG with built-ins, JPEG and WebP with sharp. */
+export const imageCropper: Cropper = {
+  cropAndScale: (image, box, scale) => (isPng(image) ? pngCropper : sharpCropper).cropAndScale(image, box, scale),
 };
 
 /** A cropper that never crops (tests, and the state before any cropper existed). */
@@ -385,6 +446,11 @@ export async function twoPassOcr(
     const pass2 = mapFromCrop(await vision.annotate(crop.bytes, deadlineMs), crop.box, HEADER_SCALE);
     return { pass1, pass2, pass2Status: 'read', headerBox: crop.box };
   } catch (e) {
-    return { pass1, pass2: null, pass2Status: e instanceof DeadlineExceededError ? 'timeout' : 'ocr_unavailable', headerBox: crop.box };
+    if (e instanceof DeadlineExceededError) return { pass1, pass2: null, pass2Status: 'timeout', headerBox: crop.box };
+    // The crop itself was refused by Vision (too large or not decodable): a property of this image, not an outage.
+    if (e instanceof OcrUnavailableError && (e.code === 'too_large' || e.code === 'bad_image')) {
+      return { pass1, pass2: null, pass2Status: 'crop_unavailable', headerBox: crop.box };
+    }
+    return { pass1, pass2: null, pass2Status: 'ocr_unavailable', headerBox: crop.box };
   }
 }

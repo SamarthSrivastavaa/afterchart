@@ -2,12 +2,13 @@ import { serve } from '@hono/node-server';
 import { createCoinGecko } from './coingecko.ts';
 import { commitOf, loadEnv, loadMethodConfig } from './config.ts';
 import { openDb } from './db.ts';
-import { createVision, loadServiceAccount, pngCropper } from './ocr.ts';
+import { assertSharpPinned, createVision, imageCropper, loadServiceAccount, sharpInfo } from './ocr.ts';
 import { createSolana } from './receipts.ts';
 import { createApp } from './server.ts';
 import { PARSERS } from './sources/index.ts';
 
 const env = loadEnv();
+assertSharpPinned(); // the pinned native libvips, never the WebAssembly fallback
 const db = openDb(env.DB_PATH);
 const cg = createCoinGecko({ apiKey: env.COINGECKO_API_KEY, baseUrl: env.COINGECKO_BASE_URL, db });
 const method = loadMethodConfig();
@@ -23,10 +24,11 @@ const app = createApp({
   dbPath: env.DB_PATH,
   cg,
   trustedProxyHops: env.TRUSTED_PROXY_HOPS,
+  imageLibrary: sharpInfo(),
   solana: createSolana({ devnetUrl: env.SOLANA_DEVNET_RPC_URL, mainnetUrl: env.SOLANA_MAINNET_RPC_URL ?? null }),
   check: {
     vision,
-    cropper: pngCropper, // PNG only; JPEG/WebP: PLACEHOLDER(T08), see docs/ACTIONS-FOR-ME.md
+    cropper: imageCropper, // PNG with Node built-ins; JPEG and WebP with sharp
     parsers: PARSERS,
     creditFloor: env.CREDIT_FLOOR,
   },

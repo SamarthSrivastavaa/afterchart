@@ -58,7 +58,9 @@ Note: `git push` publishes every local commit, including the ones made in this s
 9. **T07:** deploy the backend to Render, following `backend/DEPLOY.md`. Paste `/health` and `/health/deep` outputs into the decisions log.
 10. **T08 (after T01):** with the service-account path set, run `npx tsx scripts/ocr-dev.ts benchmark/dev`, then spot-check 10 numeric fields against the screenshots and note them in the decisions log. Check the saved JSON for private text before committing it.
 11. **T13 (Dec 9, 20:30):** 20 more dev captures, systematic selection, rows in `benchmark/dev/manifest.csv`.
-12. **After 23:20 IST tonight (usage limit reset):** ask Claude to run the pending subagent reviews of T19 and T12 and commit them (STATUS "built-awaiting-review").
+12. **After 23:20 IST tonight (usage limit reset):** ask Claude to run the pending subagent reviews of T12, T19, T20, T30, T33 and T34 and commit them (STATUS "built-awaiting-review").
+13. **T34 (after the first push and the Render deploy):** GitHub → Settings → Secrets and variables → Actions → Variables → add `AFTERCHART_API` = the Render URL. The monitor then runs every 15 min.
+14. **T30 (before Dec 12):** a keyed mainnet RPC URL for the Genesis Token check, in `backend/.env` and Render as `SOLANA_MAINNET_RPC_URL`. Without it receipts work but never show a Genesis badge.
 
 ## Later
 

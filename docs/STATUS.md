@@ -25,18 +25,18 @@ Evidence lines are in `docs/decisions/2026-12-08.md`; readings in `docs/decision
 | T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 |
 | T18 | done | `5740f08` | — |
 | T19 | built-awaiting-review | `backend/src/{check,bundle}.ts`, `sources/`, routes; `backend/test/check.test.ts` (uncommitted) | Subagent review (the first attempt stopped at the usage limit) |
-| T20 | not started | — | Timeouts, per-IP limits, `server_ms` |
+| T20 | built-awaiting-review | per-IP limit (20/10 min), `server_ms`, generic 500, 30 s deadline across OCR and data; tests in `backend/test/check.test.ts` (uncommitted) | Review; median and p95 latency on dev captures (yours) |
 | T21 | blocked-on-me | — | Test capture session 1 |
 | T22–T25 | not started | — | App code in `app-src/` (no `app/` yet) |
 | T26 | blocked-on-me | — | Gate G3 on the Seeker |
 | T27 | blocked-on-me | — | PnL gate; only if G3 passes before Dec 11 19:00 |
 | T28 | blocked-on-me | — | Test capture session 2 and gallery screenshots |
 | T29 | blocked-on-me | — | Final test captures, hashes, PROTOCOL v1 push |
-| T30 | not started | — | Receipt backend |
+| T30 | built-awaiting-review | `backend/src/receipts.ts`, receipt routes, `/r/{hash}`, blockhash proxy, `/privacy`; `backend/test/receipts.test.ts` (13 tests, uncommitted) | Review; a real devnet memo transaction (G4, yours) |
 | T31 | not started | — | App receipt flow |
 | T32 | blocked-on-me | — | Real devnet receipt from the Seeker (gate G4) |
-| T33 | not started | — | `scripts/verify-receipt.ts` |
-| T34 | not started | — | Monitor workflow, load test |
+| T33 | built-awaiting-review | `scripts/verify-receipt.ts` (tested against the app: PASS anchored, FAIL tampered; uncommitted) | Review; run from a fresh clone on another machine (yours) |
+| T34 | built-awaiting-review | `.github/workflows/monitor.yml`, `ci.yml` (uncommitted) | Review; load-test script; repository variable `AFTERCHART_API`; auto-deploy off at the freeze |
 | T35 | blocked-on-me | — | Transform set from test originals |
 | T36 | — | — | Buffer |
 | T37 | blocked-on-me | — | Fixes on dev captures need the dry run |

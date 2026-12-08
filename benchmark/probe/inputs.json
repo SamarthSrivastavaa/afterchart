@@ -1,0 +1,23 @@
+{
+    "run_utc":  "2026-12-08 13:43",
+    "ticker":  "Blip",
+    "pools":  [
+                  {
+                      "id":  "p1",
+                      "pool":  "2SsqUyn6b56CVFYPuntD7Yjz9XMZVVjEq6CFySjof46c",
+                      "token":  "2V1VcRwbu9qpdfApnZ8iMwX8dTjZJK8eRy55jR5Upump"
+                  },
+                  {
+                      "id":  "p2",
+                      "pool":  "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
+                      "token":  "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263"
+                  },
+                  {
+                      "id":  "p3",
+                      "pool":  "tm67SJqqWytYbx4idMi2Qec9pMZz2sc5BZe2Vg5ioaD",
+                      "token":  "8gQKrr26pj8T9mg5M1P8hi9yvNnrkiBwcP3BEpM8HcFt"
+                  }
+              ],
+    "pumpswap_pool":  "tm67SJqqWytYbx4idMi2Qec9pMZz2sc5BZe2Vg5ioaD",
+    "minute_before_timestamp":  1794145418
+}

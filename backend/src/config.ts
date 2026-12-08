@@ -64,7 +64,8 @@ const MethodConfigSchema = z.object({
   max_calls_per_check: z.number().int().positive(),
   max_windows: z.number().int().positive(),
   min_constraints: z.number().int().positive(),
-  near_miss_tolerance_factor: z.number().positive(),
+  /** Must be at least 1: the near-miss search reuses data loaded for the doubled tolerances. */
+  near_miss_tolerance_factor: z.number().min(1),
   near_miss_min_distance_minutes: z.number().int().nonnegative(),
   display_lag_allowance_s: z.number().int().nonnegative(),
 });

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
+import { BudgetExceededError, CoinGeckoHttpError, DeadlineExceededError } from './errors.ts';
 import {
   countCallsSince,
   getCachedResponse,
@@ -46,30 +47,7 @@ export interface DataCall {
   cached: boolean;
 }
 
-export class BudgetExceededError extends Error {
-  constructor(max: number) {
-    super(`search budget exceeded (${max} requests)`);
-    this.name = 'BudgetExceededError';
-  }
-}
-
-export class DeadlineExceededError extends Error {
-  constructor() {
-    super('data timeout');
-    this.name = 'DeadlineExceededError';
-  }
-}
-
-export class CoinGeckoHttpError extends Error {
-  readonly status: number;
-  readonly path: string;
-  constructor(status: number, path: string) {
-    super(`CoinGecko returned ${status}`);
-    this.name = 'CoinGeckoHttpError';
-    this.status = status;
-    this.path = path;
-  }
-}
+export { BudgetExceededError, CoinGeckoHttpError, DeadlineExceededError };
 
 /** Requests made for one check: the per-check cap, the deadline and the data_calls list. */
 export class CheckBudget {

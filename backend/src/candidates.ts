@@ -8,7 +8,8 @@
  * coingecko.ts. Every pool seen is kept as evidence (B8: candidates with rejection reasons).
  */
 import { z } from 'zod';
-import { BudgetExceededError, CoinGeckoHttpError, DeadlineExceededError, type CheckBudget, type CoinGecko } from './coingecko.ts';
+import type { CheckBudget, CoinGecko } from './coingecko.ts';
+import { BudgetExceededError, CoinGeckoHttpError, DeadlineExceededError } from './errors.ts';
 
 export const SEARCH_PAGE_SIZE = 20;
 /** A fragment must show at least this many address characters to count as evidence. */

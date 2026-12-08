@@ -1,0 +1,6 @@
+﻿backend/.env
+.env
+*.keystore
+*.jks
+node_modules/
+*service-account*.json

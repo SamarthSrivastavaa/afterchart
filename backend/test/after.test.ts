@@ -229,5 +229,7 @@ describe('edge cases', () => {
     expect(bad((a) => { a.volume_in_usd = '-5'; })).toThrow();
     expect(bad((a) => { a.block_timestamp = '2026-12-08T02:24:29'; })).toThrow(); // no Z: local time
     expect(bad((a) => { delete a.tx_hash; })).toThrow();
+    expect(bad((a) => { a.block_timestamp = '2026-13-45T25:61:00Z'; })).toThrow(); // impossible date
+    expect(bad((a) => { a.volume_in_usd = `1${'0'.repeat(400)}`; })).toThrow(); // overflows to Infinity
   });
 });

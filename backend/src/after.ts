@@ -232,8 +232,13 @@ const EventPageSchema = z.object({
       id: z.string().min(1),
       attributes: z.object({
         kind: z.string().min(1),
-        block_timestamp: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/),
-        volume_in_usd: z.string().regex(/^\d+(\.\d+)?$/),
+        // A real instant (an impossible date such as 2026-13-45 is refused, never NaN).
+        block_timestamp: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/)
+          .refine((s) => Number.isFinite(Date.parse(s)) && new Date(Date.parse(s)).toISOString().slice(0, 19) === s.slice(0, 19)),
+        // A finite USD amount (a value overflowing to Infinity is refused).
+        volume_in_usd: z.string().regex(/^\d+(\.\d+)?$/).refine((s) => Number.isFinite(Number(s))),
         tx_hash: z.string().min(1),
       }),
     }),

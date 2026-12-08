@@ -186,10 +186,21 @@ if (!scoreOnly) {
       method_version: null,
     };
     try {
-      const fd = new FormData();
-      fd.append('image', new File([it.bytes], sentName, { type: 'application/octet-stream' }));
-      const res = await fetch(`${api}/v1/checks`, { method: 'POST', body: fd, signal: AbortSignal.timeout(60_000) });
-      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      // The backend allows 20 checks per IP per 10 min (B4): on 429, wait as told and send the
+      // same image again. Nothing is recorded for a refused attempt.
+      let res: Response;
+      let body: Record<string, unknown>;
+      for (let attempt = 1; ; attempt++) {
+        const fd = new FormData();
+        fd.append('image', new File([it.bytes], sentName, { type: 'application/octet-stream' }));
+        res = await fetch(`${api}/v1/checks`, { method: 'POST', body: fd, signal: AbortSignal.timeout(60_000) });
+        body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+        if (res.status !== 429 || attempt >= 200) break;
+        const waitS = Math.max(1, Number(res.headers.get('retry-after')) || 30);
+        log(`rate limited; waiting ${waitS} s before sending ${sentName} again`);
+        await new Promise((r) => setTimeout(r, waitS * 1000));
+      }
+      r.server_ms = typeof body.server_ms === 'number' ? body.server_ms : null; // on errors too (D5 items 12–13)
       const v = res.status === 200 ? validated(body) : null;
       if (res.status !== 200) r.error = `http ${res.status} ${String(body.error ?? '')}`.trim();
       else if (!v) r.error = 'bad_response';
@@ -201,7 +212,6 @@ if (!scoreOnly) {
           windows: v.windows,
           reason: typeof body.reason === 'string' ? body.reason : null,
           source: typeof body.source === 'string' ? body.source : null,
-          server_ms: typeof body.server_ms === 'number' ? body.server_ms : null,
           calls: typeof body.calls === 'number' ? body.calls : null,
           cached: body.cached === true,
           check_id: typeof body.id === 'string' ? body.id : null,
@@ -217,7 +227,7 @@ if (!scoreOnly) {
     } catch (e) {
       r.error = e instanceof Error && e.name === 'TimeoutError' ? 'client_timeout' : 'request_failed';
     }
-    r.client_ms = Date.now() - started;
+    r.client_ms = Date.now() - started; // includes any rate-limit waits; latency metrics use server_ms
     mkdirSync(dirname(resultsPath), { recursive: true });
     appendFileSync(resultsPath, `${JSON.stringify(r)}\n`);
     log(`${i + 1}/${items.length} ${sentName} -> ${r.error ?? `${r.state}${r.reason ? ` (${r.reason})` : ''}`}${r.cached ? ' [cached]' : ''} ${r.client_ms} ms`);

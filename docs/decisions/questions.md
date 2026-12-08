@@ -136,3 +136,4 @@ PROTOCOL section 1 corrects T\* by the session offset when it exceeds 2 s. Readi
 - The credit guard may take at most 2 s of the 30 s check; after that it uses the stored credit snapshot.
 - A number counts as a constraint only when both OCR passes read it and agreed, enforced by the pipeline whatever the parser does; the ticker is used only when read.
 - AFTER reuses the window's minute candles already fetched by the matching (B3 step 6).
+- (Q24, T20 review) A second OCR pass lost to the check deadline answers 504, and one lost to a Vision outage 503: both are service failures, never cached (without pass 2 every number would fail two-pass agreement and the refusal would stick to the image). Pass 2 missing because the image cannot be cropped or has no header stays a result.

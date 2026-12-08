@@ -267,6 +267,21 @@ describe('service failures are not results', () => {
     expect((await json(r)).error).toBe('data_timeout');
   });
 
+  it("a second OCR pass lost to the deadline or an outage is 504/503, never a cached CAN'T DATE", async () => {
+    for (const [err, status] of [[new DeadlineExceededError(), 504], [new OcrUnavailableError('http'), 503]] as const) {
+      let n = 0;
+      const second: Vision = {
+        annotate: async () => {
+          if (n++ === 1) throw err;
+          return ocrWith('TESTSRC PRICE').annotate(new Uint8Array());
+        },
+      };
+      const s = setup({ parser: spikeParser(), vision: second });
+      expect((await upload(s.app)).status).toBe(status);
+      expect(s.db.prepare('SELECT COUNT(*) AS n FROM checks').get()).toEqual({ n: 0 });
+    }
+  });
+
   it('the credit floor refuses new checks but still serves cached ones', async () => {
     let remaining = 400_000;
     const s = setup({ parser: spikeParser(), remaining: () => remaining });

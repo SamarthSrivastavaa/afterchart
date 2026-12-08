@@ -256,6 +256,10 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
   } catch (e) {
     throw e instanceof DeadlineExceededError ? new CheckError('data_timeout', 504) : new CheckError('ocr_unavailable', 503);
   }
+  // A second pass lost to the deadline or an outage is a service failure, not a result:
+  // without it every number fails two-pass agreement, and caching that would pin a wrong refusal.
+  if (ocr.pass2Status === 'timeout') throw new CheckError('data_timeout', 504);
+  if (ocr.pass2Status === 'ocr_unavailable') throw new CheckError('ocr_unavailable', 503);
   const source = parser as SourceParser | null;
   if (!source) reason = 'unsupported_source';
   else {

@@ -86,7 +86,7 @@ N is the number of independent test captures after the exclusions pre-registered
 | `capture_id` | `<session_id>-NN`, numbered in capture order (gallery: in order of time taken) |
 | `file_name` | Original file name on the phone |
 | `sha256` | SHA-256 of the original file, lowercase hex |
-| `t_star_utc` | T\* in ISO 8601 UTC, to the second (`2026-12-08T16:45:30Z`) |
+| `t_star_utc` | T\* after any clock correction (section 1), in ISO 8601 UTC, to the second (`2026-12-08T16:45:30Z`) |
 | `source` | Supported app the screenshot was taken in |
 | `network` | CoinGecko network id (`solana`) |
 | `pool_address` | Pool truth |
@@ -95,7 +95,7 @@ N is the number of independent test captures after the exclusions pre-registered
 | `clock_offset_s` | Session offset, phone minus time.is, signed, in seconds; empty for `gallery` |
 | `set` | `dev` or `test`, from the split rule in section 5 |
 | `category` | `fresh` or `gallery` |
-| `notes` | List view used, skips, exclusions and their reasons |
+| `notes` | List view used and skips; an exclusion (sections 1 and 4) starts with `excluded:` followed by its reason |
 
 **Isolation of the answers from the method.**
 

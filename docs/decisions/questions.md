@@ -116,3 +116,15 @@ B5's example reads `0.0₄5123` as 0.000005123 (the subscript adds zeros after "
 - A second Vision call on the full image is not used as "pass 2": the same pixels through the same recogniser would agree by construction, and B5 specifies the 2× crop.
 - Images larger than 7.8 MB are refused by OCR (`too_large`): Vision's JSON request limit is 10 MB and base64 adds a third. Uploads stay capped at 8 MB (B4), so 7.8–8 MB images answer 503.
 - Pass-1 failures make the check answer 503 (`ocr_unavailable`, or 504 on the deadline); pass-2 failures are recorded in the bundle as a status code.
+
+## Q20 (T12) Scoring the pool: strict reading
+
+D5: a result is correct when it "names the true pool (or the true token, where the pool is genuinely unknown)". Reading: the scorer requires the true pool to be among the window's pools (a window "uncertain between X and Y" is correct if either is the true pool) and the token to match. A window naming only other pools of the right token counts as wrong. This can only add confidently-wrong cases, never hide one. v1 may define "genuinely unknown" by adding to this rule (Q2).
+
+## Q22 (T12) How exclusions are recorded
+
+D5: "N is the number of independent test captures after pre-registered exclusions". Reading: a manifest row whose `notes` starts with `excluded:` (followed by the reason) is excluded; the scorer drops it from N and lists it with its reason. PROTOCOL v0 section 3 states the convention, so it is fixed before any test capture.
+
+## Q23 (T12) Clock correction is applied in the manifest
+
+PROTOCOL section 1 corrects T\* by the session offset when it exceeds 2 s. Reading: `t_star_utc` in the manifest holds T\* after that correction (PROTOCOL v0 section 3 now says so), and the scorer uses it as is; `clock_offset_s` is recorded for audit. Applying the correction twice is the risk this avoids.

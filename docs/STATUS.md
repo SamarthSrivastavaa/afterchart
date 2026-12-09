@@ -26,7 +26,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T16 | blocked-on-me | — | Dry run needs dev captures, a parser and a deployed backend |
 | T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 |
 | T18 | done | `125e983`, `1be6c87` | — |
-| T19 | done | `d65534a`, `4e7cd97` | — |
+| T19 | done | `d65534a`, `4e7cd97`, pipeline integration test | — |
 | T20 | done-with-placeholder | `3131be4` (`799d6c8` fixed a test it left failing) | Median and p95 latency on dev captures; verify the client-IP hop count on Render |
 | T21 | blocked-on-me | — | Test capture session 1 |
 | T22–T25 | not started | — | App code (no `app/` yet; T06 first) |

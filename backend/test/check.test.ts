@@ -2,64 +2,20 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { bundleHash, canonicalJson } from '../src/bundle.ts';
 import { constraintsFrom } from '../src/check.ts';
-import { createCoinGecko, type Candle } from '../src/coingecko.ts';
+import { createCoinGecko } from '../src/coingecko.ts';
 import { loadMethodConfig } from '../src/config.ts';
 import { DeadlineExceededError } from '../src/errors.ts';
 import { parsePrinted } from '../src/intervals.ts';
 import { OcrUnavailableError, parseVisionResponse, unavailableCropper, type Cropper, type OcrResult, type Vision } from '../src/ocr.ts';
 import { createApp, imageKind } from '../src/server.ts';
 import { ABSENT_NUMBER, ABSENT_TEXT, type Extraction, type NumberField, type SourceParser } from '../src/sources/types.ts';
-import { fakeFetch, manualClock, memDb, ohlcvBody, type FakeReply } from './helpers.ts';
-import { aggregate } from './synthetic.ts';
+import { fakeFetch, manualClock, memDb, type FakeReply } from './helpers.ts';
+import { cgRoute, DAY0, market, SPIKE } from './market.ts';
 
 const KEY = 'cg-secret-7f3a9c';
-const DAY0 = Date.UTC(2026, 11, 5) / 1000;
 const NOW_MS = Date.UTC(2026, 11, 8, 0, 0, 0);
-const SPIKE = 2000; // minute index of the spike: price 2 for 3 minutes, 1 elsewhere
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
-
-// ---- a synthetic market served like CoinGecko ------------------------------------------
-
-function market(spikes: number[]) {
-  const minute: Candle[] = [];
-  for (let i = 0; i < 3 * 1440; i++) {
-    const p = spikes.some((s) => i >= s && i < s + 3) ? 2 : 1;
-    minute.push({ t: DAY0 + i * 60, o: p, h: p, l: p, c: p, v: 1 });
-  }
-  return { minute, hour: aggregate(minute, 3600), day: aggregate(minute, 86_400) };
-}
-
-const search = {
-  data: [
-    {
-      id: 'solana_POOL',
-      attributes: { address: 'POOL', name: 'TEST / SOL', reserve_in_usd: '1000', pool_created_at: '2026-12-05T00:00:00Z' },
-      relationships: { base_token: { data: { id: 'solana_TOK' } }, quote_token: { data: { id: 'solana_SOL' } }, dex: { data: { id: 'orca' } } },
-    },
-  ],
-  included: [
-    { id: 'solana_TOK', type: 'token', attributes: { address: 'TOK', symbol: 'TEST' } },
-    { id: 'solana_SOL', type: 'token', attributes: { address: 'SOL', symbol: 'SOL' } },
-  ],
-};
-
-function cgRoute(m: ReturnType<typeof market>, base = 'TOK') {
-  return (u: URL): FakeReply => {
-    const p = u.pathname;
-    if (p.endsWith('/key')) return { status: 200, body: { plan: 'Analyst', current_remaining_monthly_calls: 400_000 } };
-    if (p.endsWith('/search/pools')) return { status: 200, body: search };
-    if (p.includes('/pools/multi/')) return { status: 200, body: { data: [{ attributes: { address: 'POOL', base_token_price_usd: '1.5' } }] } };
-    const tf = /ohlcv\/(day|hour|minute)$/.exec(p)?.[1] as 'day' | 'hour' | 'minute' | undefined;
-    if (tf) {
-      const before = u.searchParams.get('before_timestamp');
-      const limit = Number(u.searchParams.get('limit'));
-      const upTo = before === null ? m[tf] : m[tf].filter((c) => c.t <= Number(before));
-      return { status: 200, body: ohlcvBody(upTo.slice(Math.max(0, upTo.length - limit)).map((c) => [c.t, c.o, c.h, c.l, c.c, c.v]), base) };
-    }
-    return { status: 404 };
-  };
-}
 
 // ---- a test source parser (stands in for the T09 parser) -------------------------------
 

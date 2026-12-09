@@ -5,7 +5,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { CheckError, runCheck, type CheckDeps } from './check.ts';
 import type { CoinGecko } from './coingecko.ts';
 import { methodVersion, type LoadedMethodConfig } from './config.ts';
-import { createReceipt, diskWriteTest, freeBytes, getCheckById, getReceipt, getReceiptImage, isVerified, setMessageSignature, setTransaction, updateGenesis, type Db, type StoredReceipt } from './db.ts';
+import { createReceipt, diskWriteTest, freeBytes, getCheckById, getReceipt, getReceiptImage, isVerified, setMessageSignature, setTransaction, updateGenesis, type Db, type StoredCheck, type StoredReceipt } from './db.ts';
 import {
   PRIVACY_TEXT,
   base58Bytes,
@@ -97,6 +97,8 @@ export interface AppDeps {
   imageLibrary?: { sharp: string; vips: string; native: boolean };
   /** Devnet and mainnet RPC access for receipts; null when not configured. */
   solana: Solana | null;
+  /** Check ids of the saved samples, in display order (SAMPLE_CHECK_IDS; PLACEHOLDER(T25): none yet). */
+  sampleIds?: readonly string[];
   /**
    * Everything else the check pipeline needs. `method` and `methodVersion` default to the
    * ones /health reports (tests may override them).
@@ -232,11 +234,26 @@ export function createApp(deps: AppDeps) {
     }
   });
 
+  /** A stored check as the API serves it: the result with its bundle. */
+  const storedResult = (row: StoredCheck) => ({ ...JSON.parse(row.resultJson), bundle: JSON.parse(row.bundleJson), cached: true });
+
   /** A stored result (no image). */
   app.get('/v1/checks/:id', (c) => {
     const row = getCheckById(deps.db, c.req.param('id'));
     if (!row) return c.json({ error: 'not_found', message: 'No saved result with this id.' }, 404);
-    return c.json({ ...JSON.parse(row.resultJson), bundle: JSON.parse(row.bundleJson), cached: true });
+    return c.json(storedResult(row));
+  });
+
+  /**
+   * B4: the saved sample results with their bundles (stored checks; no data call). The app does
+   * not use this route: its samples ship in the APK so they open offline (T25, G3).
+   */
+  app.get('/v1/samples', (c) => {
+    const samples = (deps.sampleIds ?? []).flatMap((id) => {
+      const row = getCheckById(deps.db, id);
+      return row ? [storedResult(row)] : [];
+    });
+    return c.json({ samples }, 200, { 'cache-control': 'public, max-age=300' });
   });
 
   // ---- receipts (B8) --------------------------------------------------------------------

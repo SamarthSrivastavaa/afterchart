@@ -85,6 +85,11 @@ describe('config', () => {
     const env = loadEnv({ COINGECKO_API_KEY: 'x', SOLANA_MAINNET_RPC_URL: '', GOOGLE_APPLICATION_CREDENTIALS: '', DB_PATH: '' });
     expect(env.SOLANA_MAINNET_RPC_URL).toBeUndefined();
     expect(env.DB_PATH).toBe('data/afterchart.db');
+    expect(env.SAMPLE_CHECK_IDS).toEqual([]);
+  });
+
+  it('reads the sample check ids as a trimmed, ordered list', () => {
+    expect(loadEnv({ COINGECKO_API_KEY: 'x', SAMPLE_CHECK_IDS: ' chk-3, chk-1 ,,chk-2 ' }).SAMPLE_CHECK_IDS).toEqual(['chk-3', 'chk-1', 'chk-2']);
   });
 
   it('refuses a database outside the persistent disk on Render', () => {

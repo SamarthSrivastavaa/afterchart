@@ -57,6 +57,7 @@ interface SetupOpts {
   /** Route override: return a reply to replace the default for that URL. */
   route?: (u: URL) => FakeReply | undefined;
   remaining?: () => number;
+  sampleIds?: string[];
 }
 
 function setup(o: SetupOpts = {}) {
@@ -79,6 +80,7 @@ function setup(o: SetupOpts = {}) {
     cg,
     now: clock.now,
     solana: null,
+    sampleIds: o.sampleIds,
     check: {
       vision: o.vision === undefined ? ocrWith('TESTSRC PRICE') : o.vision,
       cropper: o.cropper ?? sameBytes,
@@ -446,5 +448,29 @@ describe('T20 hardening', () => {
     expect(r.state).toBe('DATED');
     expect(r.bundle.after_error).toBe('data_timeout');
     expect(a.db.prepare('SELECT COUNT(*) AS n FROM checks').get()).toEqual({ n: 0 });
+  });
+});
+
+describe('GET /v1/samples (B4): the saved sample results with their bundles', () => {
+  it('serves the named stored results in the configured order, skipping ids not stored, with no data call', async () => {
+    const { app, ff } = setup({ parser: spikeParser(), sampleIds: ['chk-2', 'chk-missing', 'chk-1'] });
+    const first = await json(await upload(app));
+    const second = await json(await upload(app, new Uint8Array([...PNG, 9])));
+    expect([first.id, second.id]).toEqual(['chk-1', 'chk-2']);
+    const before = dataCalls(ff);
+    const res = await app.request('/v1/samples');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('cache-control')).toContain('max-age');
+    const body = await json(res);
+    expect(body.samples.map((s: { id: string }) => s.id)).toEqual(['chk-2', 'chk-1']);
+    expect(body.samples[1]).toEqual(await json(await app.request('/v1/checks/chk-1')));
+    expect(body.samples[1]).toMatchObject({ state: first.state, bundle_hash: first.bundle_hash, cached: true });
+    expect(sha(canonicalJson(body.samples[1].bundle))).toBe(first.bundle_hash);
+    expect(dataCalls(ff)).toBe(before);
+  });
+
+  it('PLACEHOLDER(T25): with no sample ids configured the list is empty, never made up', async () => {
+    const { app } = setup({});
+    expect(await json(await app.request('/v1/samples'))).toEqual({ samples: [] });
   });
 });

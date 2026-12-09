@@ -1,7 +1,7 @@
 import { serve } from '@hono/node-server';
 import { createCoinGecko } from './coingecko.ts';
 import { commitOf, loadEnv, loadMethodConfig } from './config.ts';
-import { openDb } from './db.ts';
+import { getCheckById, openDb } from './db.ts';
 import { assertSharpPinned, createVision, imageCropper, loadServiceAccount, sharpInfo } from './ocr.ts';
 import { createSolana } from './receipts.ts';
 import { createApp } from './server.ts';
@@ -16,6 +16,9 @@ const method = loadMethodConfig();
 const vision = env.GOOGLE_APPLICATION_CREDENTIALS
   ? createVision({ serviceAccount: loadServiceAccount(env.GOOGLE_APPLICATION_CREDENTIALS) })
   : null;
+for (const id of env.SAMPLE_CHECK_IDS) {
+  if (!getCheckById(db, id)) console.warn(`SAMPLE_CHECK_IDS: no stored check ${id}; /v1/samples skips it`);
+}
 const app = createApp({
   commit: commitOf(env),
   methodTag: env.METHOD_TAG,
@@ -25,6 +28,7 @@ const app = createApp({
   cg,
   trustedProxyHops: env.TRUSTED_PROXY_HOPS,
   imageLibrary: sharpInfo(),
+  sampleIds: env.SAMPLE_CHECK_IDS,
   solana: createSolana({ devnetUrl: env.SOLANA_DEVNET_RPC_URL, mainnetUrl: env.SOLANA_MAINNET_RPC_URL ?? null }),
   check: {
     vision,

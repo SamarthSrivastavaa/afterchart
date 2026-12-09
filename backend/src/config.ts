@@ -26,6 +26,11 @@ const EnvSchema = z.object({
   SOLANA_DEVNET_RPC_URL: z.string().url().default('https://api.devnet.solana.com'),
   /** Keyed mainnet RPC for the read-only Genesis Token check. */
   SOLANA_MAINNET_RPC_URL: z.string().url().optional(),
+  /** Check ids of the saved samples served by GET /v1/samples, comma-separated (T25). */
+  SAMPLE_CHECK_IDS: z
+    .string()
+    .default('')
+    .transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean)),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

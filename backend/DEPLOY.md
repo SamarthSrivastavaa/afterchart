@@ -21,6 +21,7 @@ Render Starter web service with a persistent disk (PLAN.md B2, B4).
    - `CREDIT_FLOOR=50000`
    - `TRUSTED_PROXY_HOPS=1` (proxies that append to X-Forwarded-For; see the check below)
    - `SOLANA_DEVNET_RPC_URL`, `SOLANA_MAINNET_RPC_URL`
+   - `SAMPLE_CHECK_IDS` (later, T25): the three sample check ids, comma-separated, in display order. Unset, `/v1/samples` returns an empty list.
 5. **Secret Files** → add `vision.json` with the Google service-account JSON, then set `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vision.json`.
 6. Deploy.
 

@@ -170,7 +170,7 @@ describe('score', () => {
     expect(exclusionOf(rows[2]!)).toBe('file name and mtime disagree');
     expect(exclusionOf(rows[0]!)).toBeNull();
     const csv = casesCsv(score([], rows, tStarSeconds, 120).cases).trim().split('\n');
-    expect(csv[0]).toBe('capture_id,file_name,image_sha256,source,t_star_utc,state,reason,error,category,strict_category,windows,width_minutes,server_ms');
+    expect(csv[0]).toBe('capture_id,file_name,image_sha256,source,t_star_utc,state,reason,error,category,strict_category,windows,width_minutes,server_ms,calls');
     expect(csv).toHaveLength(3); // header + 2 included rows, both ERROR no_result
   });
 });

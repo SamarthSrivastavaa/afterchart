@@ -23,7 +23,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T13 | blocked-on-me | — | 20 dev captures, before Dec 10 12:00 IST (the new dev cutoff) |
 | T14 | done-with-placeholder | calibration tool (this commit) | Tool done (`scripts/calibrate/run.ts`); the calibration table needs a fresh dev run on real captures (T03, T04, T09 specs, T07 or a local backend) |
 | T15 | blocked-on-me | — | Needs T03 to find a second source |
-| T16 | blocked-on-me | — | Dry run needs dev captures, a parser and a deployed backend |
+| T16 | blocked-on-me | dry-run tooling (this commit) | Tooling done (`--first 20 --dryrun`); the dry run needs dev captures, source specs, the T14 calibration and an empty-database backend (ACTIONS item 9) |
 | T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 |
 | T18 | done | `125e983`, `1be6c87` | — |
 | T19 | done | `d65534a`, `4e7cd97`, pipeline integration test | — |

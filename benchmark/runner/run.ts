@@ -2,7 +2,8 @@
  * Benchmark runner (T12 dev runs, T41 frozen run). Every image is stripped of metadata
  * losslessly and renamed to a random UUID before anything is sent; only the bytes go to
  * `${API}/v1/checks`. Each result (and its evidence bundle) is written as it arrives. The
- * manifest is read only after every result is written, then scored with score.ts.
+ * manifest is read only after every result is written, then scored with score.ts (except a
+ * dev dry run, below, which reads the dev manifest first to choose its captures).
  *
  * Dev (anyone, any time; images and manifest inside benchmark/dev):
  *   npx tsx benchmark/runner/run.ts --set dev --api http://localhost:8787
@@ -13,6 +14,14 @@
  *   After a crash: the same command plus --resume (sends only the images without a result).
  *
  * Re-score without sending anything: add --score-only <results.jsonl>.
+ *
+ * Dry run (T16, dev only): add --first 20 --dryrun. Only the first 20 dev captures by
+ * capture order (corrected T*, then capture_id; exclusions skipped) are read, sent and
+ * scored, and benchmark/results/dryrun-<IST date>.csv and .md are written, labelled
+ * in-sample, never over an existing pair. They are not written when the run is INVALID
+ * (cached results, several method versions, or not the version the backend runs now):
+ * run against a backend with an empty database. Selecting a dev subset reads the dev
+ * manifest before sending (never done for test).
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -20,6 +29,9 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCsv, parseManifest, tStarSeconds } from './manifest.ts';
+import { loadMethodConfig } from '../../backend/src/config.ts';
+import { dryrunCsv, dryrunMarkdown, dryrunName, firstDevCaptures } from './dryrun.ts';
+import { validityProblems } from './gates.ts';
 import { casesCsv, score, type ResultWindow, type RunResult, type TransformLink } from './score.ts';
 import { stripMetadata } from './strip.ts';
 
@@ -82,6 +94,26 @@ if (set === 'dev') {
   }
 }
 if (!existsSync(manifestPath)) fail(`No manifest at ${manifestPath}`); // a stat, not a read
+
+// Dry-run subset (dev only): the first N dev captures by capture order.
+const firstArg = flag('--first');
+const dryrun = process.argv.includes('--dryrun');
+if ((firstArg || dryrun) && set !== 'dev') fail('--first and --dryrun are for the dev set only.');
+if (dryrun && !firstArg) fail('--dryrun needs --first <N> (PLAN T16: the first 20 dev captures).');
+let selected: Set<string> | null = null;
+if (firstArg) {
+  const n = Number(firstArg);
+  if (!Number.isInteger(n) || n < 1) fail('--first needs a positive whole number');
+  const chosen = firstDevCaptures(parseManifest(readFileSync(manifestPath, 'utf8')).filter((r) => r.set === 'dev'), n);
+  selected = new Set(chosen.map((r) => r.sha256.toLowerCase()));
+  if (chosen.length < n) console.log(`note: only ${chosen.length} dev captures (not excluded); the dry run uses all of them`);
+}
+// T37 compares against the dry run: never overwrite one.
+const dryrunBase = dryrun ? join(repo, 'benchmark', 'results', dryrunName(Date.now())) : null;
+if (dryrunBase && (existsSync(`${dryrunBase}.csv`) || existsSync(`${dryrunBase}.md`))) {
+  fail(`${dryrunBase}.csv/.md exist: a dry run is never overwritten. Move them first if this one is meant to replace them.`);
+}
+const callCap = loadMethodConfig().config.max_calls_per_check;
 if (transformsDir && !existsSync(join(transformsDir, 'transforms.csv'))) fail(`No transforms.csv in ${transformsDir}`);
 
 // ---- output files -------------------------------------------------------------------------
@@ -117,6 +149,24 @@ function validated(body: Record<string, unknown>): { state: RunResult['state']; 
   return { state, windows };
 }
 
+/** The backend's /health body (raw text), and the method version it reports. */
+let liveHealth: string | null = null;
+if (api) {
+  try {
+    liveHealth = await (await fetch(`${api}/health`, { signal: AbortSignal.timeout(15_000) })).text();
+  } catch {
+    liveHealth = null;
+  }
+}
+const liveVersion = ((): string | null => {
+  try {
+    const v = (JSON.parse(liveHealth ?? 'null') as { method_version?: unknown } | null)?.method_version;
+    return typeof v === 'string' ? v : null;
+  } catch {
+    return null;
+  }
+})();
+
 if (!scoreOnly) {
   if (set === 'test' && existsSync(resultsPath) && !resume) fail(`${resultsPath} exists: the frozen run happens once. After a crash, add --resume.`);
 
@@ -127,6 +177,8 @@ if (!scoreOnly) {
   for (const { dir } of sources) {
     for (const f of listImages(dir)) {
       const original = new Uint8Array(readFileSync(join(dir, f)));
+      const originalSha = createHash('sha256').update(original).digest('hex');
+      if (selected && !selected.has(originalSha)) continue; // not in the dry run: not even stripped
       let stripped;
       try {
         stripped = stripMetadata(original);
@@ -136,12 +188,18 @@ if (!scoreOnly) {
       if (stripped.orientation !== null) console.log(`note: ${f} had EXIF orientation ${stripped.orientation} (dropped with EXIF)`);
       items.push({
         file: f,
-        originalSha: createHash('sha256').update(original).digest('hex'),
+        originalSha,
         bytes: stripped.bytes,
         sentSha: createHash('sha256').update(stripped.bytes).digest('hex'),
         ext: extname(f).toLowerCase(),
       });
     }
+  }
+  if (selected) {
+    const have = new Set(items.map((it) => it.originalSha));
+    const absent = [...selected].filter((s) => !have.has(s));
+    if (absent.length) fail(`${absent.length} selected dev capture(s) have no image in ${imagesDir}. Nothing was sent.`);
+    items.splice(0, items.length, ...items.filter((it) => selected!.has(it.originalSha)));
   }
   if (items.length === 0) fail(`No images in ${imagesDir}`);
   // Once the test hashes are committed (v1), no test image may run as dev.
@@ -154,12 +212,7 @@ if (!scoreOnly) {
 
   const done = new Set(readResults(resultsPath).map((r) => r.original_sha256));
   if (resume && done.size) log(`resumed after interruption at ${done.size}/${items.length}`);
-  try {
-    const health = await (await fetch(`${api}/health`, { signal: AbortSignal.timeout(15_000) })).text();
-    log(`health: ${health}`);
-  } catch {
-    log('health: unreachable');
-  }
+  log(`health: ${liveHealth ?? 'unreachable'}`);
   log(`run start: set=${set} api=${api} images=${items.length}`);
 
   // 2. Send, one at a time, writing each result (and bundle) as it arrives.
@@ -238,7 +291,7 @@ if (!scoreOnly) {
 // ---- scoring: only now read the manifest ------------------------------------------------------
 
 const results = readResults(resultsPath);
-const rows = parseManifest(readFileSync(manifestPath, 'utf8')).filter((r) => r.set === set);
+const rows = parseManifest(readFileSync(manifestPath, 'utf8')).filter((r) => r.set === set && (!selected || selected.has(r.sha256.toLowerCase())));
 const links: TransformLink[] = [];
 if (transformsDir) {
   const [header, ...lines] = parseCsv(readFileSync(join(transformsDir, 'transforms.csv'), 'utf8'));
@@ -246,22 +299,42 @@ if (transformsDir) {
   if (col('sha256') < 0 || col('original_sha256') < 0 || col('kind') < 0) fail('transforms.csv needs columns sha256, original_sha256, kind');
   for (const l of lines) links.push({ sha256: l[col('sha256')]!, original_sha256: l[col('original_sha256')]!, kind: l[col('kind')]! });
 }
-const report = score(results, rows, tStarSeconds, DISPLAY_LAG_S, links);
+const report = score(results, rows, tStarSeconds, DISPLAY_LAG_S, links, callCap);
 mkdirSync(outDir, { recursive: true });
 writeFileSync(join(outDir, 'results.csv'), casesCsv(report.cases));
 writeFileSync(join(outDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
 
 const m = report.overall;
 const pct = (x: number | null) => (x === null ? 'n/a' : `${(x * 100).toFixed(1)}%`);
-console.log(`\nConfidently wrong: ${m.cw} of ${m.n}${set === 'dev' ? ' (dev set, in-sample)' : ''}`);
-console.log(`Excluded before the run: ${report.excluded.length}${report.excluded.length ? ` (${report.excluded.map((e) => `${e.capture_id}: ${e.reason}`).join('; ')})` : ''}`);
-console.log(`CW rate ${pct(m.cw_rate)} (Wilson 95% ${m.cw_rate_wilson95 ? m.cw_rate_wilson95.map(pct).join('–') : 'n/a'}); strict (L = 0) CW ${report.strict.cw}`);
-console.log(`Correctly dated ${pct(m.correctly_dated)}; correct coverage ${pct(m.correct_coverage)}; several ${pct(m.several_rate)}`);
-console.log(`Abstained ${pct(m.abstention_rate)}; errors ${pct(m.error_rate)}; accuracy among answers ${pct(m.accuracy_among_answers)}`);
-console.log(`Median DATED width ${m.median_width_minutes ?? 'n/a'} min; reasons ${JSON.stringify(m.reasons)}; errors ${JSON.stringify(m.errors)}`);
 const s = report.latency_server_ms;
-console.log(`Server time median ${s.median ?? 'n/a'} ms, p95 ${s.p95 ?? 'n/a'} ms, slowest ${s.max ?? 'n/a'} ms (${s.slowest_capture ?? 'n/a'}); ${s.missing} without server time`);
-console.log(`Window violations: ${report.window_violations}; cached results: ${report.cached_results}; unmatched results: ${report.unmatched_results.length}; duplicates: ${report.duplicate_results}`);
-for (const [kind, t] of Object.entries(report.transforms)) console.log(`Transform ${kind}: confidently wrong ${t.overall.cw} of ${t.overall.n} (${t.missing} without a result)`);
+const c = report.calls_per_check;
+const summary = [
+  `Confidently wrong: ${m.cw} of ${m.n}${set === 'dev' ? ' (dev set, in-sample)' : ''}`,
+  `Excluded before the run: ${report.excluded.length}${report.excluded.length ? ` (${report.excluded.map((e) => `${e.capture_id}: ${e.reason}`).join('; ')})` : ''}`,
+  `CW rate ${pct(m.cw_rate)} (Wilson 95% ${m.cw_rate_wilson95 ? m.cw_rate_wilson95.map(pct).join('–') : 'n/a'}); strict (L = 0) CW ${report.strict.cw}`,
+  `Correctly dated ${pct(m.correctly_dated)}; correct coverage ${pct(m.correct_coverage)}; several ${pct(m.several_rate)}`,
+  `Abstained ${pct(m.abstention_rate)}; errors ${pct(m.error_rate)}; accuracy among answers ${pct(m.accuracy_among_answers)}`,
+  `Median DATED width ${m.median_width_minutes ?? 'n/a'} min; reasons ${JSON.stringify(m.reasons)}; errors ${JSON.stringify(m.errors)}`,
+  `Server time median ${s.median ?? 'n/a'} ms, p95 ${s.p95 ?? 'n/a'} ms, slowest ${s.max ?? 'n/a'} ms (${s.slowest_capture ?? 'n/a'}); ${s.missing} without server time`,
+  `Calls per check: median ${c.median ?? 'n/a'}, p95 ${c.p95 ?? 'n/a'}, max ${c.max ?? 'n/a'}; ${c.at_cap} at the ${c.cap}-call cap; ${c.missing} without a count`,
+  `Window violations: ${report.window_violations}; cached results: ${report.cached_results}; unmatched results: ${report.unmatched_results.length}; duplicates: ${report.duplicate_results}`,
+  ...Object.entries(report.transforms).map(([kind, t]) => `Transform ${kind}: confidently wrong ${t.overall.cw} of ${t.overall.n} (${t.missing} without a result)`),
+];
+console.log(`\n${summary.join('\n')}`);
 if (set === 'test') console.log(`\n${MANDATORY.replace('N screenshots', `${m.n} screenshots`)}`);
+
+if (dryrunBase) {
+  // PLAN T16: benchmark/results/dryrun-<date>.csv, labelled in-sample; gates for T17.
+  const ctx = { methodVersions: results.map((r) => r.method_version).filter((v): v is string => typeof v === 'string'), liveVersion };
+  const problems = validityProblems(report, ctx);
+  if (problems.length) {
+    console.log(`\nDry run INVALID, no dry-run files written:\n${problems.map((p) => `- ${p}`).join('\n')}`);
+    process.exitCode = 1;
+  } else {
+    const md = dryrunMarkdown(report, { ...ctx, name: dryrunName(Date.now()), api });
+    writeFileSync(`${dryrunBase}.csv`, dryrunCsv(report));
+    writeFileSync(`${dryrunBase}.md`, md);
+    console.log(`\nDry run: ${dryrunBase}.csv and ${dryrunBase}.md\n${md.split('## Metrics')[0]}`);
+  }
+}
 console.log(`\nFiles: ${outDir}`);

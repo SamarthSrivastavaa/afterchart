@@ -51,6 +51,8 @@ export interface ScoredCase {
   windows: string;
   width_minutes: number | null;
   server_ms: number | null;
+  /** Data calls the check made (cache hits included), from the result. */
+  calls: number | null;
 }
 
 /** Excluded before the run: `notes` starting with "excluded:" (docs/decisions/questions.md Q22). */
@@ -184,6 +186,18 @@ export interface LatencyStats {
   slowest_capture: string | null;
 }
 
+/** Calls per check (G1 part 2: median at most 40, at most 2 of 20 at the cap). */
+export interface CallStats {
+  n: number;
+  missing: number;
+  median: number | null;
+  p95: number | null;
+  max: number | null;
+  /** Checks that used the whole budget (calls ≥ cap). */
+  at_cap: number;
+  cap: number;
+}
+
 export interface Report {
   overall: Metrics;
   strict: Metrics;
@@ -194,6 +208,7 @@ export interface Report {
   /** D5 items 12–13 use server time; client time (including upload) is reported apart. */
   latency_server_ms: LatencyStats;
   latency_client_ms: LatencyStats;
+  calls_per_check: CallStats;
   excluded: Array<{ capture_id: string; reason: string }>;
   unmatched_results: Array<{ sent_name: string; original_sha256: string }>;
   duplicate_results: number;
@@ -209,6 +224,19 @@ function latency(values: Array<{ ms: number | null; capture: string }>): Latency
   const sorted = have.map((v) => v.ms).sort((a, b) => a - b);
   const slowest = have.reduce<{ ms: number; capture: string } | null>((m, v) => (!m || v.ms > m.ms ? v : m), null);
   return { n: have.length, missing: values.length - have.length, median: median(sorted), p95: percentile(sorted, 0.95), max: slowest?.ms ?? null, slowest_capture: slowest?.capture ?? null };
+}
+
+function callStats(values: Array<number | null>, cap: number): CallStats {
+  const sorted = values.filter((v): v is number => v !== null).sort((a, b) => a - b);
+  return {
+    n: sorted.length,
+    missing: values.length - sorted.length,
+    median: median(sorted),
+    p95: percentile(sorted, 0.95),
+    max: sorted.length ? sorted[sorted.length - 1]! : null,
+    at_cap: sorted.filter((v) => v >= cap).length,
+    cap,
+  };
 }
 
 function toMetrics(cs: ScoredCase[], strict = false): Metrics {
@@ -232,6 +260,7 @@ function caseFor(row: ManifestRow, r: RunResult | null, tStar: number, lagS: num
     windows: (r?.windows ?? []).map((w) => `${w.start}..${w.end} ${w.token} ${w.pools.join('|')}`).join('; '),
     width_minutes: r?.state === 'DATED' && first && windowValid(first) ? (Date.parse(first.end) - Date.parse(first.start)) / MIN + 1 : null,
     server_ms: r?.server_ms ?? null,
+    calls: r?.calls ?? null,
   };
 }
 
@@ -242,6 +271,7 @@ export function score(
   tStarOf: (r: ManifestRow) => number,
   lagS: number,
   transformLinks: TransformLink[] = [],
+  callCap = 60,
 ): Report {
   const seenSha = new Set<string>();
   for (const r of rows) {
@@ -315,6 +345,7 @@ export function score(
     pool_identification: { named, correct: poolCorrect, rate: named ? poolCorrect / named : null },
     latency_server_ms: latency(included.map((row) => ({ ms: bySha.get(row.sha256.toLowerCase())?.server_ms ?? null, capture: row.capture_id }))),
     latency_client_ms: latency(included.map((row) => ({ ms: bySha.get(row.sha256.toLowerCase())?.client_ms ?? null, capture: row.capture_id }))),
+    calls_per_check: callStats(cases.map((c) => c.calls), callCap),
     excluded,
     unmatched_results: unmatched,
     duplicate_results: duplicates,
@@ -325,7 +356,7 @@ export function score(
   };
 }
 
-const CSV_COLUMNS = ['capture_id', 'file_name', 'image_sha256', 'source', 't_star_utc', 'state', 'reason', 'error', 'category', 'strict_category', 'windows', 'width_minutes', 'server_ms'] as const;
+const CSV_COLUMNS = ['capture_id', 'file_name', 'image_sha256', 'source', 't_star_utc', 'state', 'reason', 'error', 'category', 'strict_category', 'windows', 'width_minutes', 'server_ms', 'calls'] as const;
 
 export function casesCsv(cases: ScoredCase[]): string {
   const esc = (v: unknown) => {

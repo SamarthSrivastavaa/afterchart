@@ -66,10 +66,20 @@ The dev/test split is now (builder's decision, Dec 9): **dev = fresh captures be
 ## 7. T08 dev OCR fixtures (after items 1 and 3)
 
 - `npx tsx scripts/ocr-dev.ts benchmark/dev`, then spot-check 10 numeric fields against the screenshots and note them in the decisions log. Check the saved JSON for private text (wallet balances) before committing it.
+- Hand labels (T09 acceptance): for each capture of a surveyed source, copy `backend/test/fixtures/ocr/<image>.labels.template.json` to `<image>.labels.json` and type what the screenshot prints. Each number is `{ "printed": "...", "value": "..." }`, with the value as a plain decimal typed from the screen (e.g. `$0.0₄5123` → `"0.000005123"` if the app's convention is four zeros after the point; see the template's notes). Use null for a field that is not printed. Then `cd backend && npx vitest run test/sources.fixtures.test.ts`: every read value must equal its label.
 
 ## 8. CLAUDE.md edits only you can make (CLAUDE.md is read-only on disk)
 
 - Apply all three edits in `docs/decisions/claude-md-update.md`: the Commands block, the load-test line, and the Rules freeze line (`ocr.ts`, `png.ts`, the `sharp` version).
+
+## 9. Dev run, calibration and dry run (T12 → T14 → T16; after items 2, 3 and 7 and the source specs I write from them)
+
+Use a backend with an **empty database** (a cached result from an older method makes the dry run INVALID and stops the calibration). Locally, in PowerShell: `cd backend; $env:DB_PATH = "data/dryrun-1.db"; npm start` (a new file name each time; the variable overrides `.env`, so `.env` is not edited).
+
+- Dev run on all dev captures: `npx tsx benchmark/runner/run.ts --set dev --api http://localhost:8787`. It prints the results folder `benchmark/results/dev/<timestamp>`.
+- Calibration: `$env:COINGECKO_API_KEY = $env:CG; npx tsx scripts/calibrate/run.ts --run benchmark/results/dev/<timestamp>`. Read the table and any "Not ready to write" lines, then add `--write`. It updates `backend/config/method.json` (tolerances only) and `docs/method.md`. Commit both and paste the run folder name into the decisions log. A "large" flag means a parser problem or a horizon to drop for that source: tell me which and I will change the spec.
+- Restart the backend with another empty database (the method version changed), then the dry run: `npx tsx benchmark/runner/run.ts --set dev --api http://localhost:8787 --first 20 --dryrun`. It writes `benchmark/results/dryrun-<date>.csv` and `.md` with the gate lines. Commit them. The T17 decision (G1 part 2, G2) is yours, in the decisions log.
+- Unblocks: T14 table, T16, T17 gates, T37.
 
 ## Later
 

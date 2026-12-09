@@ -15,7 +15,7 @@ import { CheckBudget, creditGuard, type Candle, type CoinGecko, type Timeframe }
 import type { MethodConfig } from './config.ts';
 import { getCheckByImage, insertCheckOnce, type Db, type StoredCheck } from './db.ts';
 import { BudgetExceededError, CoinGeckoHttpError, DeadlineExceededError, OcrUnavailableError } from './errors.ts';
-import { matchPools, planCalls, widthMinutes, type CandleSource, type Constraints, type MatchResult, type PoolTrace, type Window } from './match.ts';
+import { matchPools, planCalls, widthMinutes, listedEvidence, type CandleSource, type WindowEvidence, type Constraints, type MatchResult, type PoolTrace, type Window } from './match.ts';
 import { twoPassOcr, type Cropper, type Vision } from './ocr.ts';
 import { detectSource } from './sources/index.ts';
 import type { Extraction, NumberField, SourceParser } from './sources/types.ts';
@@ -239,6 +239,8 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
   let match: MatchResult | null = null;
   let after: AfterResult | null = null;
   let afterError: string | null = null;
+  /** How We Know (B8): each printed interval beside CoinGecko's range, per listed window and pool. */
+  let evidence: Array<{ start: string; end: string; pool: string; weaker_fit: boolean } & WindowEvidence> = [];
   let parser: SourceParser | null = null;
 
   let ocr;
@@ -284,6 +286,15 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
         );
         state = match.state;
         reason = match.reason;
+        // Every listed window (CAN'T DATE lists some too), for each of its pools. A pool that
+        // joined a window through the near-miss test fits only at the doubled tolerances: it is
+        // shown at the factor it was found with, never as a pool without data.
+        evidence = match.windows.flatMap((w) =>
+          w.pools.map((pool) => {
+            const e = listedEvidence(constraints, store.get(pool)?.minute ?? new Map(), w, deps.method);
+            return { start: iso(w.start), end: iso(w.end), pool, weaker_fit: e.toleranceFactor !== 1, ...e };
+          }),
+        );
         if (state === 'DATED') {
           const w = match.windows[0]!;
           const cand = candidates.candidates.find((c) => c.pool === w.pools[0])!;
@@ -314,6 +325,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
     state,
     reason,
     windows,
+    evidence,
     after: after ?? null,
     after_error: afterError,
     data_calls: [...budget.dataCalls],

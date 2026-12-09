@@ -112,6 +112,17 @@ describe('POST /v1/checks end to end', () => {
     expect(r.bundle.after.changeSince).toBeCloseTo(-0.25, 12); // NOW 1.5
     expect(r.bundle.after.now.at).toBe(NOW_MS / 1000);
     expect(r.bundle.after.liquidity).toEqual({ available: false, reason: 'not_available_for_dex' });
+    // How We Know: every printed constraint beside CoinGecko's range at the window's fitting minutes.
+    expect(r.bundle.evidence).toHaveLength(1);
+    const ev = r.bundle.evidence[0];
+    expect(ev).toMatchObject({ start: r.windows[0].start, end: r.windows[0].end, pool: 'POOL', weaker_fit: false, toleranceFactor: 1, minutes: 3, fittingMinutes: 3 });
+    const rows = ev.rows as Array<{ field: string; widened: [number, number]; data: [number, number] | null; checked: number }>;
+    expect(rows.map((x) => x.field)).toEqual(['level', 'm5', 'h1']); // the spike parser's three numbers
+    for (const row of rows) {
+      expect(row.data, row.field).not.toBeNull();
+      expect(row.checked).toBe(3);
+      expect(row.data![0] <= row.widened[1] && row.widened[0] <= row.data![1], row.field).toBe(true);
+    }
     expect(sha(canonicalJson(r.bundle))).toBe(r.bundle_hash);
     expect(r.calls).toBeLessThanOrEqual(60);
     expect(r.bundle.data_calls.length).toBe(r.calls);
@@ -162,6 +173,7 @@ describe('POST /v1/checks end to end', () => {
     const r = await json(await upload(setup({ parser: spikeParser(), spikes: [SPIKE, SPIKE + 600] }).app));
     expect(r.state).toBe('SEVERAL');
     expect(r.bundle.after).toBeNull();
+    expect(r.bundle.evidence.map((e: { start: string }) => e.start)).toEqual(r.windows.map((w: { start: string }) => w.start));
   });
 });
 
@@ -174,7 +186,9 @@ describe("CAN'T DATE and data failures (Q19)", () => {
 
   it('too_few_readable_numbers below 3 fields read by both passes in agreement', async () => {
     const { app, ff } = setup({ parser: testParser({ price: '$2.000', m5: '+100.0%' }) });
-    expect(await json(await upload(app))).toMatchObject({ state: 'CANT_DATE', reason: 'too_few_readable_numbers' });
+    const r = await json(await upload(app));
+    expect(r).toMatchObject({ state: 'CANT_DATE', reason: 'too_few_readable_numbers' });
+    expect(r.bundle.evidence).toEqual([]);
     expect(ff.requests.some((q) => q.url.pathname.endsWith('/search/pools'))).toBe(false);
   });
 

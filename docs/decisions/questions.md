@@ -213,3 +213,12 @@ PLAN T16: "Dry run on the first 20 dev captures by capture order; the scorer rep
 - **G1 part 2:** at most ⌊n/10⌋ checks at the cap (2 of 20; never looser). A check with no call count (an error or a timeout) counts as a check at the cap, in both the median and the count, because those are the expensive checks.
 - **G2:** any confidently wrong result → CUT whatever the n (T17 decides whether it is a fixable parser bug). Fewer than 8 captures → NOT PASSED (not neutral). ≥ 50% correct DATED → KEEP; 25–49% → NARROW; otherwise CUT. Server p95 ≤ 25 s is checked per source (a slow KEEP or NARROW becomes FAIL) and over all captures.
 - **Outputs:** `dryrun-<IST date>.csv` carries a constant first column `sample` = "in-sample (dev set: …)", so the label travels with the file. `.md` has the gates and every D5 metric: overall and per source, each at L = 120 s and strict L = 0, plus pool identification, widths, latency and calls. Neither file is ever overwritten, because T37 compares against it. The call cap comes from `method.json`.
+
+## Q33 (T24) The fingerprint table in the bundle
+
+T24: "A judge can see each printed interval beside its data range". B8 lists the bundle's fields without a data range per window, and B6 says every decision is a comparison a judge can recompute from the evidence panel. Readings:
+
+- The bundle gets `evidence`: one entry per listed window and per pool in it (every listed window, CAN'T DATE ones included), computed from minute candles already loaded (no data call). It is a field added to `afterchart-bundle-v1` before any release or receipt; the version is not changed. Results cached before it was added have no `evidence`, and the app shows no fingerprint for them.
+- Each entry re-runs the matcher's own minute test (`unitFeasible`, same widening) over the window's minutes. Its ranges come only from the minutes where every checked number fits at that same minute; merged gap minutes and other pools' minutes add nothing. A change constraint without its lag candle is reported as not checked, never given a range.
+- Tolerances: those the window was found with. A weaker-fit window is shown at the near-miss factor, and so is a pool that joined a DATED window through the near-miss test, which fits only there. Both are labelled.
+- The app shows every interval rounded outward (never narrower than stored). Values within 10⁻¹² relative of the display grid are treated as float noise.

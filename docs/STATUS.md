@@ -11,7 +11,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T01 | blocked-on-me | CoinGecko key works (T02 calls returned 200) | Devnet SOL, Vision service account, Render account, `/key` output in the log |
 | T02 | done | `6d48796`, `8948842` | — |
 | T03 | blocked-on-me | `8c9b158` (`docs/sources.md` template) | Survey screenshots and the filled table |
-| T04 | done-with-placeholder | `2bfa8ea`, `e738c33`; PROTOCOL clarified in `a508043` (Q22, Q23) | Your part: file-name pattern and copy method in PROTOCOL, time.is offset, push, 8–10 dev captures, pool check |
+| T04 | done-with-placeholder | `2bfa8ea`, `e738c33`; PROTOCOL clarified in `a508043` (Q22, Q23); split moved to Dec 10 12:00 IST (builder, Dec 9) | Your part: file-name pattern and copy method in PROTOCOL, time.is offset, push **before Dec 10 12:00 IST**, 8–10 dev captures (before Dec 10 12:00 IST), pool check |
 | T05 | done-with-placeholder | `47686d7` (verified offline) | Your 3 hand-typed dev cases and the run (gate G1 part 1) |
 | T06 | blocked-on-me | — | `npx solana-mobile@latest create` (interactive) |
 | T07 | done-with-placeholder | `b6f7ff0`, `e051ffc`, `8a13fb1` | Render deploy and `/health`, `/health/deep` outputs |
@@ -20,7 +20,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T10 | done-with-placeholder | `f82d393` | Acceptance on dev captures with a visible fragment |
 | T11 | done | `929f902` | — |
 | T12 | done-with-placeholder | `a508043`, `76e7f62` | A dev run on real captures ("at least one correct DATED") needs T09 and captures |
-| T13 | blocked-on-me | — | 20 dev captures |
+| T13 | blocked-on-me | — | 20 dev captures, before Dec 10 12:00 IST (the new dev cutoff) |
 | T14 | not started | — | Needs dev results (T12 on real captures) |
 | T15 | blocked-on-me | — | Needs T03 to find a second source |
 | T16 | blocked-on-me | — | Dry run needs dev captures, a parser and a deployed backend |

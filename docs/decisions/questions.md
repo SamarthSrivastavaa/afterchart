@@ -4,7 +4,9 @@ Each entry: the ambiguity, the reading chosen (the most conservative one consist
 
 ## Q1 (T02) docs/PLAN.md is still in git history
 
-Untracking it (commit `7862f97`) does not remove it from history. `git log --all -- docs/PLAN.md` lists `cca6258`, `62902db` and `7862f97`, and `cca6258` is already on `origin/main`. Removing it from the public history needs a history rewrite and a force push, which only you can decide. See ACTIONS-FOR-ME, item 1.
+Untracking it (commit `7862f97`) does not remove it from history. `git log --all -- docs/PLAN.md` lists `cca6258`, `62902db` and `7862f97`, and `cca6258` is already on `origin/main`. Removing it from the public history needs a history rewrite and a force push, which only you can decide. See ACTIONS-FOR-ME, "Pushing".
+
+**Dec 9:** rewritten locally by the builder (`git log --all -- docs/PLAN.md` is empty). The public copy is replaced only after the force push (ACTIONS, "Pushing"). GitHub may still serve old commits by hash until a GitHub Support purge is requested.
 
 ## Q2 (T04) Correctness rule in PROTOCOL v0
 
@@ -39,7 +41,7 @@ Locked rules must leave no selection freedom, so v0 adds, conservatively:
 - gallery screenshots are test only (D4 lists them under test; the dev rule covers fresh captures only), have `session_id = gallery` and no clock correction;
 - the gallery cap takes the 20 most recent (minute history reaches about 30 days back, T02);
 - the trending and new-pairs lists are used as they open by default, with the network filter on Solana;
-- the test window is half-open, \[Dec 10 00:00, Dec 12 09:00) IST, on corrected T\*;
+- the test window is half-open on corrected T\*: \[Dec 10 00:00, Dec 12 09:00) IST as first drafted, changed by the builder on Dec 9 to \[Dec 10 12:00, Dec 12 09:00) IST, with dev before Dec 10 12:00 IST (before v0 was pushed; decisions log Dec 9);
 - derived copies and target counts are "planned", not locked, so the T35 fallback (Telegram only) is not a deviation.
 
 ## Q8 (T07) Running TypeScript without a build step

@@ -1,10 +1,10 @@
 # Afterchart accuracy benchmark: pre-registered protocol
 
-**Version v0.** Its registration time is the time GitHub records for the push of the commit that adds this file. The protocol is filed in three steps:
+**Version v0.** Its registration time is the time GitHub records for the push of the first commit in which this file has no PENDING markers. The protocol is filed in three steps:
 
 | Version | Due (IST) | Adds |
 | --- | --- | --- |
-| v0 (this file) | Dec 8, 2026, by 22:30 | Ground-truth definition, correctness rule, capture procedure, token selection, dev/test split |
+| v0 (this file) | Dec 10, 2026, before 12:00 (before the first test capture) | Ground-truth definition, correctness rule, capture procedure, token selection, dev/test split |
 | v1 | Dec 12, 2026, by 09:45 | Supported sources and anchors, candidate-pool policy, result states and reason codes, metrics, failure treatment, scorer and its SHA-256, `test_hashes.txt` (test originals), `manifest_hash.txt` |
 | Freeze addendum | Dec 13, 2026, by 18:00 | Tag `method-v1.0.0`, its commit, the SHA-256 of `config/method.json`, the deployed `/health` output |
 
@@ -125,7 +125,7 @@ Selection is systematic, so that no one picks easy tokens.
 
 **Planned (not part of the locked selection rule).**
 
-- Target counts: 40 or more fresh test captures across sessions on Dec 10, 11 and 12, and 10–20 older gallery screenshots.
+- Target counts: 40 or more fresh test captures across sessions from Dec 10 (after 12:00 IST), Dec 11 and Dec 12 (before 09:00 IST), and 10–20 older gallery screenshots.
 - Derived copies of each test original: a Telegram-compressed copy, a copy with the header partly cropped, and a 50% resized copy. Each derived copy is linked to its original's hash. Derived copies are reported in separate tables and never count toward N.
 
 ## 5. Development and test split
@@ -134,9 +134,10 @@ The split is by time only, using T\* after clock correction.
 
 | Set | Membership | Use |
 | --- | --- | --- |
-| Dev | Every **fresh** capture with T\* before **Dec 10, 2026, 00:00 IST** (Dec 9, 18:30 UTC) | Used freely for debugging and calibration, and for the Dec 10 dry run, which is reported as in-sample |
-| Test | Every fresh capture with T\* in **\[Dec 10, 2026, 00:00 IST, Dec 12, 2026, 09:00 IST)** (\[Dec 9, 18:30 UTC, Dec 12, 03:30 UTC)), plus all older gallery screenshots | The headline numbers |
+| Dev | Every **fresh** capture with T\* before **Dec 10, 2026, 12:00 IST** (Dec 10, 06:30 UTC) | Used freely for debugging and calibration, and for the Dec 10 dry run, which is reported as in-sample |
+| Test | Every fresh capture with T\* in **\[Dec 10, 2026, 12:00 IST, Dec 12, 2026, 09:00 IST)** (\[Dec 10, 06:30 UTC, Dec 12, 03:30 UTC)), plus all older gallery screenshots | The headline numbers |
 
+- No capture session spans Dec 10, 2026, 12:00 IST. Each capture's set follows its corrected T\*.
 - Fresh captures after the test cutoff are not part of the benchmark.
 - Afterchart's engine is never run on a test image before the frozen run.
 - The frozen run uses the code, `config/method.json` and the deployed backend at tag `method-v1.0.0`. It is run once. A crash mid-run is resumed for the remaining images only, and the interruption is logged.

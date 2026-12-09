@@ -1,6 +1,6 @@
-# T34 / B2, B4: every 15 minutes (best effort; GitHub may delay or skip scheduled runs), call
-# /health/deep. Two consecutive failed probes, two minutes apart, open an issue (or comment on
-# the open one, at most hourly), assigned to the owner so it emails them, and fail the run.
+# T34 / B2, B4: every 30 minutes (builder's decision Dec 9; PLAN says 15), best effort: GitHub
+# may delay or skip scheduled runs. Calls /health/deep. Two consecutive failed probes, two
+# minutes apart, open an issue (or comment on the open one, about hourly), assigned to the owner so it emails them, and fail the run.
 # A later healthy run comments "Recovered" and closes it. Low CoinGecko credits open a
 # separate issue (B4: credit ledger checked). Reading: docs/decisions/questions.md Q28.
 # Set the repository variable AFTERCHART_API to the backend URL (Settings → Variables).
@@ -8,7 +8,7 @@ name: monitor
 
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -82,7 +82,7 @@ jobs:
           note="Two consecutive failures at $now: last HTTP $CODE. Detail: $DETAIL"
           if [ -z "$number" ]; then
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$DOWN_TITLE" --assignee "$GITHUB_REPOSITORY_OWNER" --body "$note"
-          elif [ $(( $(date -u +%s) - $(date -u -d "$updated" +%s) )) -ge 3600 ]; then
+          elif [ $(( $(date -u +%s) - $(date -u -d "$updated" +%s) )) -ge 3300 ]; then # 55 min: runs drift a few seconds
             gh issue comment "$number" --repo "$GITHUB_REPOSITORY" --body "$note"
           fi
           exit 1 # the run shows red; GitHub also emails the author about failed scheduled runs

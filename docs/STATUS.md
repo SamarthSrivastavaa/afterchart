@@ -38,7 +38,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T31 | not started | — | App receipt flow |
 | T32 | blocked-on-me | — | Real devnet receipt from the Seeker (gate G4) |
 | T33 | done-with-placeholder | `57c274c` | Run from a fresh clone on another machine against the G4 receipt |
-| T34 | done-with-placeholder | `8d7c6c7` | Push, set `AFTERCHART_API`, a green monitor run, the load test with p95 recorded, auto-deploy off at the freeze |
+| T34 | done-with-placeholder | `8d7c6c7`; schedule every 30 min (builder, Dec 9) | Push, set `AFTERCHART_API`, a green monitor run, the load test with p95 recorded, auto-deploy off at the freeze |
 | T35 | blocked-on-me | — | Transform set from test originals |
 | T36 | — | — | Buffer |
 | T37 | blocked-on-me | — | Fixes on dev captures need the dry run |

@@ -60,7 +60,7 @@ The dev/test split is now (builder's decision, Dec 9): **dev = fresh captures be
 ## 6. T07 deploy (blocks T16 latency, T20 p95, T34 monitor, T38, receipts on the device). Only after item 1's push.
 
 - Deploy to Render following `backend/DEPLOY.md`. Paste `/health` and `/health/deep` outputs and the service URL into the decisions log.
-- Then GitHub → Settings → Secrets and variables → Actions → Variables → add `AFTERCHART_API` = the Render URL. The monitor is then scheduled every 15 minutes (best effort: GitHub may delay or skip scheduled runs, and only runs workflows on the default branch). Trigger one `workflow_dispatch` run and check it is green (T34).
+- Then GitHub → Settings → Secrets and variables → Actions → Variables → add `AFTERCHART_API` = the Render URL. The monitor is then scheduled every 30 minutes (best effort: GitHub may delay or skip scheduled runs, and only runs workflows on the default branch). Trigger one `workflow_dispatch` run and check it is green (T34).
 - T30 (before Dec 12): a keyed mainnet RPC URL for the Genesis Token check, in `backend/.env` and on Render as `SOLANA_MAINNET_RPC_URL`. Without it receipts work but never show a Genesis badge.
 
 ## 7. T08 dev OCR fixtures (after items 1 and 3)

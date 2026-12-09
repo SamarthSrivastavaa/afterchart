@@ -16,7 +16,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T06 | blocked-on-me | — | `npx solana-mobile@latest create` (interactive) |
 | T07 | done-with-placeholder | `b6f7ff0`, `e051ffc`, `8a13fb1` | Render deploy and `/health`, `/health/deep` outputs |
 | T08 | done-with-placeholder | `ff8f165`, `8cd2c63`, `e672acd` (sharp for JPEG/WebP) | Credentials; OCR for every dev capture, 10 fields spot-checked |
-| T09 | done-with-placeholder | `344c4e7` (interval rules) | Source parser: `PLACEHOLDER(T09)` in `backend/src/sources/index.ts`, needs the T03 survey |
+| T09 | done-with-placeholder | `344c4e7` (interval rules), parser framework (this commit) | Framework, fixture check and recording done; `SPECS` is empty (`PLACEHOLDER(T09)` in `backend/src/sources/index.ts`): each source's spec needs the T03 survey and labelled dev fixtures (T08) |
 | T10 | done-with-placeholder | `f82d393` | Acceptance on dev captures with a visible fragment |
 | T11 | done | `929f902` | — |
 | T12 | done-with-placeholder | `a508043`, `76e7f62` | A dev run on real captures ("at least one correct DATED") needs T09 and captures |

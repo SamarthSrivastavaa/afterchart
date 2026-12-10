@@ -21,11 +21,8 @@ A **capture** is a screenshot taken in a recorded session under section 3, or an
 **Time truth T\*.** The moment the screenshot was taken, in UTC, to the second.
 
 - T\* is read from the Android screenshot file name, which encodes local time (IST, UTC+5:30), and converted to UTC.
-- File-name pattern on the capture phone: **[PENDING: confirmed from the first dev screenshot before this file is pushed]**.
-- Cross-check with the file's modified time:
-  - if the file name has seconds, the modified time must agree with it within 2 s;
-  - if the file name has only minutes, T\* is the modified time, which must fall within \[file-name minute − 2 s, file-name minute + 62 s).
-  - A capture failing its cross-check is excluded. Exclusions are counted and reported.
+- File-name pattern on the capture phone: `Screenshot_YYYYMMDD_HHMMSS_<app>.png`, for example `Screenshot_20261210_182323_One UI Home.png`. Date and time to the second are local time (IST); the text after the time is the name of the app on screen and is not used. T\* is the date and time in the name, converted to UTC (here 2026-12-10T12:53:23Z).
+- Cross-check with the file's modified time: it must agree with the file name within 2 s. A capture failing its cross-check is excluded. Exclusions are counted and reported.
 - Clock correction (fresh captures): each session starts with a screenshot of time.is. The session offset is phone clock minus time.is, in seconds: a phone that time.is reports as "ahead by X s" has offset +X. If the offset's absolute value is above 2 s, T\* for every capture in that session is corrected to T\* − offset.
 - Older gallery screenshots have no session calibration; their T\* is not corrected.
 
@@ -76,7 +73,7 @@ N is the number of independent test captures after the exclusions pre-registered
 
 **Transfer and integrity.**
 
-- Originals are copied off the phone by USB cable, never through a chat app, which recompresses images. Copy method: **[PENDING: MTP copy or `adb pull -a`, whichever keeps the modified time; confirmed on the first dev screenshot before this file is pushed]**.
+- Originals are copied off the phone by USB cable, never through a chat app, which recompresses images. Copy method: `adb pull -a <file on the phone> <folder>` over the USB cable, which keeps the file's modified time for the cross-check in section 1. A drag-and-drop (MTP) copy is not used.
 - SHA-256 of each original is computed on arrival and never changes afterwards.
 
 **Manifest.** One row per capture, with the columns in `benchmark/manifest_template.csv`:

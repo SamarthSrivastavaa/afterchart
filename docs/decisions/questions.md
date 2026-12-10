@@ -254,3 +254,11 @@ The Dec 10, 12:00 IST split passed with no dev captures and PROTOCOL v0 not push
 **Not a deviation.** Registration is the push of v0 (PROTOCOL header). Nothing was registered and no capture was taken under the old times, so v0 carries the new times and RESULTS.md has nothing to list for this change. PLAN.md (D1, D4, T29) keeps its original times and is not edited; this entry and the decisions log of Dec 10 record the difference.
 
 **Effects.** Test captures move a day later, so the hash commitment moves from Dec 12 morning to 19:00 and T35 (Telegram copies, 19:00–20:30) follows it directly. The dev set now has the rest of Dec 10 only, so the calibration (T14) and dry run (T16) get fewer hours. The runner, scorer and tools hold no split times (the manifest's `set` column decides), so no code changes.
+
+## Q37 (T04) File-name pattern and copy method in v0
+
+The builder gave the file name `Screenshot_20261210_182323_One UI Home.png` and "copy by USB cable". Readings:
+
+- **Pattern:** `Screenshot_YYYYMMDD_HHMMSS_<app>.png`, local time (IST) to the second; the app name after the time is ignored. Since the name has seconds, the minutes-only branch of the cross-check is deleted, and the modified time must agree within 2 s.
+- **Copy method:** "USB cable" covers both a drag-and-drop MTP copy and `adb pull -a`. The cross-check excludes every capture whose modified time is off by more than 2 s, and an MTP copy may set the modified time to the copy time, which would exclude every capture after registration. The most conservative reading is `adb pull -a`, which keeps the modified time (adb is installed with the Android SDK on this machine). It was not tested on the phone before v0; ACTIONS item 1 asks for the check on the first dev capture.
+

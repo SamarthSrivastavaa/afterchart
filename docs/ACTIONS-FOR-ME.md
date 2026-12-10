@@ -10,8 +10,8 @@ The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captu
 
 - Phone: Settings → System → Date & time → automatic on, time zone IST.
 - Take a time.is screenshot. Record the offset as phone minus time.is: "ahead by X s" is +X, "behind by X s" is −X. It must be under 2 s.
-- Take one chart screenshot, copy it by USB, and compare the file's modified time with the time in its name. If MTP changed the modified time, copy with `adb pull -a /sdcard/Pictures/Screenshots/<file> .` instead.
-- In `benchmark/PROTOCOL.md`, replace both `[PENDING: …]` markers: the file-name pattern (section 1; delete the branch that does not apply) and the copy method (section 3).
+- Copy every original with `adb pull -a` over the USB cable (PROTOCOL section 3; drag-and-drop is not used). With USB debugging on: `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell ls /sdcard/DCIM/Screenshots` to see the folder (on some phones it is `/sdcard/Pictures/Screenshots`), then `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" pull -a "/sdcard/DCIM/Screenshots/<file>" benchmark\dev\`. Check on the first one that `(Get-Item benchmark\dev\<file>).LastWriteTime` matches the time in its name within 2 s; if it does not, stop and tell me before any capture counts.
+- The PENDING markers in `benchmark/PROTOCOL.md` are filled (file-name pattern `Screenshot_YYYYMMDD_HHMMSS_<app>.png`, copy method `adb pull -a`; Q37).
 - Commit and push (add `--force` if the "Pushing" paragraph applies):
   ```powershell
   git add benchmark/PROTOCOL.md

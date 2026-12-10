@@ -123,6 +123,30 @@ Use a backend with an **empty database** (a cached result from an older method m
 - "Backend unreachable or returning 500": stop the Render service for 5 minutes before the freeze and use the release-variant build (PLAN E).
 - Record each item pass or fail in `docs/decisions/2026-12-13.md`.
 
+## 14. T41 frozen run and T42 publish (Dec 13; builder only, in a plain terminal)
+
+- T41 (18:15): from a clean checkout of tag `method-v1.0.0`, in a plain terminal (not through a coding assistant):
+  ```powershell
+  npx tsx benchmark/runner/run.ts --set test --images $HOME\afterchart-private\test\originals --manifest $HOME\afterchart-private\test\manifest.csv --transforms $HOME\afterchart-private\transforms --api <deployed URL> --frozen-run-by-builder
+  ```
+  After a crash, run the same command plus `--resume`. Output goes to `benchmark/results/`: `results.jsonl`, `run.log`, `bundles/`, `results.csv`, `results-transforms.csv`, `report.json` and **`RESULTS.md`**, each written once.
+- T42 (20:00):
+  1. In `benchmark/results/RESULTS.md`, replace every `[BUILDER: …]` line: further limitations, every deviation from PROTOCOL (or "None."), device times if T45 has not run, and the image re-hash line below. Check the "Commitments (Dec 12)" lines: anything in bold is a mismatch and goes under Deviations (G5: never rerun).
+  2. Copy the test material into the repo (PLAN B layout):
+     ```powershell
+     Copy-Item -Recurse $HOME\afterchart-private\test\originals benchmark\test\originals
+     Copy-Item -Recurse $HOME\afterchart-private\transforms benchmark\transforms
+     New-Item -ItemType Directory -Force benchmark\ground_truth; Copy-Item $HOME\afterchart-private\test\manifest.csv benchmark\ground_truth\manifest.csv
+     ```
+  3. Re-hash and compare against the Dec 12 commitments. Both commands print nothing when everything matches:
+     ```powershell
+     Compare-Object (Get-Content benchmark\test_hashes.txt) (Get-ChildItem benchmark\test\originals -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower())  $($_.Name)" })
+     Compare-Object (Get-Content benchmark\manifest_hash.txt) "$((Get-FileHash -Algorithm SHA256 benchmark\ground_truth\manifest.csv).Hash.ToLower())  manifest.csv"
+     ```
+  4. Commit and push `benchmark/results/`, `benchmark/test/`, `benchmark/transforms/` and `benchmark/ground_truth/`, then check gate G5.
+  5. If the scorer turns out to be wrong: commit the fix to `benchmark/runner/`, then run `npx tsx benchmark/runner/run.ts --set test --manifest benchmark\ground_truth\manifest.csv --transforms benchmark\transforms --score-only benchmark\results\results.jsonl --frozen-run-by-builder`. It writes into `benchmark/results/rescore-<time>/` and never touches the first outputs. Publish both.
+- Unblocks: G5, T48 (README results), T49.
+
 ## Later
 
 - T34 (after the deploy): the load test against the deployed backend, `npx tsx scripts/load-test.ts --api <URL>`, with p95 pasted into the decisions log (see Q28 for the per-client limit).

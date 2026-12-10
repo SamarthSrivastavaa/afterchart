@@ -117,6 +117,12 @@ Use a backend with an **empty database** (a cached result from an older method m
   Paste the output, the fraction and `Get-FileHash $HOME\afterchart-private\transforms\transforms.csv` into the decisions log. Cut ladder step 3: Telegram only (drop `--resize50` and `--crop-top`).
 - Unblocks: T41 (`--transforms <that folder>`), T42.
 
+## 13. T38 reliability items that need a test backend (Dec 13, before the freeze)
+
+- "CoinGecko timeout" (E Reliability): start a **local** backend with the test flag and its own database, never on Render: `cd backend; $env:DB_PATH = "data/test-timeout.db"; $env:TEST_DATA_TIMEOUT = "1"; npm start`. Check a supported screenshot against it (`curl.exe -F "image=@<file>" http://localhost:8787/v1/checks`): the result must be CAN'T DATE, `data_timeout`. Then point a dev build at it (or use the curl output) to see the app's wording. Close that terminal afterwards: the flag lives only in that shell.
+- "Backend unreachable or returning 500": stop the Render service for 5 minutes before the freeze and use the release-variant build (PLAN E).
+- Record each item pass or fail in `docs/decisions/2026-12-13.md`.
+
 ## Later
 
 - T34 (after the deploy): the load test against the deployed backend, `npx tsx scripts/load-test.ts --api <URL>`, with p95 pasted into the decisions log (see Q28 for the per-client limit).

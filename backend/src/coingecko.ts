@@ -53,14 +53,21 @@ export { BudgetExceededError, CoinGeckoHttpError, DeadlineExceededError };
 export class CheckBudget {
   readonly max: number;
   readonly checkId: string | null;
-  /** Absolute time (ms) after which no request starts and no retry waits. */
-  readonly deadlineMs: number;
+  #deadlineMs: number;
   calls = 0;
   readonly dataCalls: DataCall[] = [];
   constructor(max: number, checkId: string | null = null, deadlineMs = Number.POSITIVE_INFINITY) {
     this.max = max;
     this.checkId = checkId;
-    this.deadlineMs = deadlineMs;
+    this.#deadlineMs = deadlineMs;
+  }
+  /** Absolute time (ms) after which no request starts (cached or not) and no retry waits. */
+  get deadlineMs(): number {
+    return this.#deadlineMs;
+  }
+  /** Bring the deadline forward (never later). */
+  shortenDeadline(atMs: number): void {
+    this.#deadlineMs = Math.min(this.#deadlineMs, atMs);
   }
   /** Charge one logical request; throws before the request that would exceed the cap. */
   charge(): void {
@@ -282,6 +289,8 @@ export function createCoinGecko(deps: CoinGeckoDeps) {
     mode: CacheMode,
     storable: (body: string) => boolean = () => true,
   ): Promise<RawResponse> {
+    // Past the check's deadline no request starts, a cache hit included.
+    if (budget && now() >= budget.deadlineMs) throw new DeadlineExceededError();
     budget?.charge();
     const key = cacheKey(path, params);
     let res: RawResponse | null = null;

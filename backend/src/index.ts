@@ -19,6 +19,7 @@ const vision = env.GOOGLE_APPLICATION_CREDENTIALS
 for (const id of env.SAMPLE_CHECK_IDS) {
   if (!getCheckById(db, id)) console.warn(`SAMPLE_CHECK_IDS: no stored check ${id}; /v1/samples skips it`);
 }
+if (env.TEST_DATA_TIMEOUT) console.warn('TEST FLAG: TEST_DATA_TIMEOUT: every check ends "data timeout"; not for real use, and use its own DB_PATH');
 const app = createApp({
   commit: commitOf(env),
   methodTag: env.METHOD_TAG,
@@ -35,6 +36,7 @@ const app = createApp({
     cropper: imageCropper, // PNG with Node built-ins; JPEG and WebP with sharp
     parsers: PARSERS,
     creditFloor: env.CREDIT_FLOOR,
+    ...(env.TEST_DATA_TIMEOUT ? { testDataTimeout: true } : {}),
   },
 });
 

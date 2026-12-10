@@ -38,6 +38,8 @@ export interface CheckDeps {
   creditFloor: number;
   now?: () => number;
   newId?: () => string;
+  /** TEST ONLY (TEST_DATA_TIMEOUT): the CoinGecko deadline passes once OCR is done; stored results are not reused. */
+  testDataTimeout?: boolean;
 }
 
 export interface CheckWindow {
@@ -210,7 +212,8 @@ const inFlight = new WeakMap<Db, Map<string, Promise<CheckResult>>>();
 /** Run one check on image bytes. Cached results come back with `cached: true`. */
 export async function runCheck(image: Uint8Array, deps: CheckDeps): Promise<CheckResult> {
   const imageSha256 = createHash('sha256').update(image).digest('hex');
-  const hit = getCheckByImage(deps.db, imageSha256);
+  // Under the test flag every check runs, so the forced timeout is what comes back.
+  const hit = deps.testDataTimeout ? null : getCheckByImage(deps.db, imageSha256);
   if (hit) return fromStored(hit);
   const running = inFlight.get(deps.db) ?? new Map<string, Promise<CheckResult>>();
   inFlight.set(deps.db, running);
@@ -264,6 +267,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
   // without it every number fails two-pass agreement, and caching that would pin a wrong refusal.
   if (ocr.pass2Status === 'timeout') throw new CheckError('data_timeout', 504);
   if (ocr.pass2Status === 'ocr_unavailable') throw new CheckError('ocr_unavailable', 503);
+  if (deps.testDataTimeout) budget.shortenDeadline(now());
   const source = parser as SourceParser | null;
   if (!source) reason = 'unsupported_source';
   else {

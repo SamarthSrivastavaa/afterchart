@@ -58,6 +58,7 @@ interface SetupOpts {
   route?: (u: URL) => FakeReply | undefined;
   remaining?: () => number;
   sampleIds?: string[];
+  testDataTimeout?: boolean;
 }
 
 function setup(o: SetupOpts = {}) {
@@ -88,9 +89,10 @@ function setup(o: SetupOpts = {}) {
       method: { ...method.config, epsilon_level: 0.001 },
       creditFloor: 50_000,
       newId: () => `chk-${++n}`,
+      ...(o.testDataTimeout ? { testDataTimeout: true } : {}),
     },
   });
-  return { app, ff, db, clock };
+  return { app, ff, db, clock, cg };
 }
 
 function upload(app: ReturnType<typeof setup>['app'], bytes: Uint8Array = PNG, name = 'Screenshot_20261208-221530.png', type = 'image/png') {
@@ -472,5 +474,41 @@ describe('GET /v1/samples (B4): the saved sample results with their bundles', ()
   it('PLACEHOLDER(T25): with no sample ids configured the list is empty, never made up', async () => {
     const { app } = setup({});
     expect(await json(await app.request('/v1/samples'))).toEqual({ samples: [] });
+  });
+});
+
+describe('TEST_DATA_TIMEOUT (E Reliability: "a short-timeout test flag gives CAN\'T DATE, data timeout")', () => {
+  it('a check that dates without the flag ends CAN\'T DATE "data_timeout" with it, is not stored, and /health shows the flag', async () => {
+    const plain = setup({ parser: spikeParser() });
+    expect(await json(await upload(plain.app))).toMatchObject({ state: 'DATED' });
+    expect(await json(await plain.app.request('/health'))).not.toHaveProperty('test_flags');
+
+    const { app, ff } = setup({ parser: spikeParser(), testDataTimeout: true });
+    const r = await json(await upload(app));
+    expect(r).toMatchObject({ state: 'CANT_DATE', reason: 'data_timeout', cached: false });
+    expect(dataCalls(ff)).toBe(0);
+    expect((await app.request(`/v1/checks/${r.id}`)).status).toBe(404);
+    expect(await json(await app.request('/health'))).toMatchObject({ test_flags: { data_timeout: true } });
+  });
+
+  it('also with warm CoinGecko caches and an image already stored as DATED in the same database', async () => {
+    const plain = setup({ parser: spikeParser() });
+    expect(await json(await upload(plain.app))).toMatchObject({ state: 'DATED' }); // warms the caches, stores the result
+    // The same database and CoinGecko client (its caches), now with the flag on.
+    const flagged = createApp({
+      commit: 'c',
+      methodTag: 'method-test',
+      method: loadMethodConfig(),
+      db: plain.db,
+      dbPath: ':memory:',
+      cg: plain.cg, // its live cache is warm too
+      now: plain.clock.now,
+      solana: null,
+      check: { vision: ocrWith('TESTSRC PRICE'), cropper: sameBytes, parsers: [spikeParser()], method: { ...loadMethodConfig().config, epsilon_level: 0.001 }, creditFloor: 50_000, testDataTimeout: true, newId: () => 'chk-flag' },
+    });
+    const before = dataCalls(plain.ff);
+    expect(await json(await upload(flagged))).toMatchObject({ state: 'CANT_DATE', reason: 'data_timeout', cached: false });
+    expect(await json(await upload(flagged, new Uint8Array([...PNG, 7])))).toMatchObject({ state: 'CANT_DATE', reason: 'data_timeout' }); // a new image of the same pool, caches warm
+    expect(dataCalls(plain.ff)).toBe(before);
   });
 });

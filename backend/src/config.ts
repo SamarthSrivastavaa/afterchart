@@ -31,6 +31,13 @@ const EnvSchema = z.object({
     .string()
     .default('')
     .transform((v) => v.split(',').map((x) => x.trim()).filter(Boolean)),
+  /**
+   * TEST ONLY (PLAN E Reliability, "CoinGecko timeout: a short-timeout test flag"): `1` makes
+   * every check's CoinGecko deadline pass as soon as OCR is done, so every check that reaches
+   * CoinGecko ends CAN'T DATE "data timeout" (stored results are not reused). Refused with a
+   * frozen METHOD_TAG; reported by /health; the benchmark runner refuses such a backend.
+   */
+  TEST_DATA_TIMEOUT: z.enum(['1', 'true']).optional().transform((v) => v !== undefined),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -47,6 +54,9 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   // On Render only /var/data survives deploys; anything else would lose the ledger and cache.
   if (cleaned.RENDER && !parsed.data.DB_PATH.startsWith('/var/data/')) {
     throw new Error('Invalid environment: DB_PATH must be on the persistent disk (/var/data/...) on Render');
+  }
+  if (parsed.data.TEST_DATA_TIMEOUT && /^method-v/.test(parsed.data.METHOD_TAG)) {
+    throw new Error('Invalid environment: TEST_DATA_TIMEOUT is for test instances only, never with a frozen METHOD_TAG');
   }
   return parsed.data;
 }

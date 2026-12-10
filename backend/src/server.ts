@@ -138,6 +138,8 @@ export function createApp(deps: AppDeps) {
       method_version: version,
       config_sha256: deps.method.sha256,
       image_library: deps.imageLibrary ?? null,
+      // Only when a test flag is on (never on the service the benchmark runs against).
+      ...(deps.check.testDataTimeout ? { test_flags: { data_timeout: true } } : {}),
     }),
   );
 

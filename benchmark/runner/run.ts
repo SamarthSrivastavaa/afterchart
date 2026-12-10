@@ -158,6 +158,19 @@ if (api) {
     liveHealth = null;
   }
 }
+// Sending needs a readable /health, and a backend with a test flag on (TEST_DATA_TIMEOUT)
+// gives deliberately degraded results: no run against either.
+if (api && !scoreOnly) {
+  const health = ((): { status?: unknown; test_flags?: unknown } | null => {
+    try {
+      return JSON.parse(liveHealth ?? 'null') as { status?: unknown; test_flags?: unknown } | null;
+    } catch {
+      return null;
+    }
+  })();
+  if (!health || health.status !== 'ok') fail(`Could not read ${api}/health: no run against a backend whose state is unknown.`);
+  if (health.test_flags) fail(`The backend reports test flags ${JSON.stringify(health.test_flags)}: no benchmark run against it. Unset them and restart.`);
+}
 const liveVersion = ((): string | null => {
   try {
     const v = (JSON.parse(liveHealth ?? 'null') as { method_version?: unknown } | null)?.method_version;

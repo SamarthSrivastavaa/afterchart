@@ -88,6 +88,13 @@ describe('config', () => {
     expect(env.SAMPLE_CHECK_IDS).toEqual([]);
   });
 
+  it('the test-only data timeout flag is refused with a frozen method tag', () => {
+    expect(loadEnv({ COINGECKO_API_KEY: 'x', TEST_DATA_TIMEOUT: '1' }).TEST_DATA_TIMEOUT).toBe(true);
+    expect(loadEnv({ COINGECKO_API_KEY: 'x' }).TEST_DATA_TIMEOUT).toBe(false);
+    expect(() => loadEnv({ COINGECKO_API_KEY: 'x', TEST_DATA_TIMEOUT: 'yes' })).toThrow(/TEST_DATA_TIMEOUT/);
+    expect(() => loadEnv({ COINGECKO_API_KEY: 'x', TEST_DATA_TIMEOUT: '1', METHOD_TAG: 'method-v1.0.0' })).toThrow(/TEST_DATA_TIMEOUT/);
+  });
+
   it('reads the sample check ids as a trimmed, ordered list', () => {
     expect(loadEnv({ COINGECKO_API_KEY: 'x', SAMPLE_CHECK_IDS: ' chk-3, chk-1 ,,chk-2 ' }).SAMPLE_CHECK_IDS).toEqual(['chk-3', 'chk-1', 'chk-2']);
   });

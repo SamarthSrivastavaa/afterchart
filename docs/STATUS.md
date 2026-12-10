@@ -4,7 +4,7 @@ Updated Dec 10, 2026. Commit hashes are those after the Dec 9 history rewrite (P
 
 Statuses: **done** (acceptance met, committed), **done-with-placeholder** (code complete and committed; a real input is still missing, marked `PLACEHOLDER(T##)` in code or PENDING in docs), **blocked-on-me** (needs the builder), **not started**.
 
-Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q34). Suite at `db9a176`: 24 test files, 402 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
+Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q35). Suite at `f7d88b4`: 25 test files, 411 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
 
 | Task | Status | Evidence | What remains |
 | --- | --- | --- | --- |
@@ -42,20 +42,20 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T32 | blocked-on-me | — | Real devnet receipt from the Seeker (gate G4) |
 | T33 | done-with-placeholder | `57c274c` | Run from a fresh clone on another machine against the G4 receipt |
 | T34 | done-with-placeholder | `8d7c6c7`; schedule every 30 min (builder, Dec 9) | Push, set `AFTERCHART_API`, a green monitor run, the load test with p95 recorded, auto-deploy off at the freeze |
-| T35 | blocked-on-me | — | Transform set from test originals |
+| T35 | blocked-on-me | `f104924` (tool: `scripts/transforms/run.ts`) | The set itself from the test originals and your Telegram copies (ACTIONS item 12) |
 | T36 | — | — | Buffer |
 | T37 | blocked-on-me | — | Fixes on dev captures need the dry run |
-| T38 | blocked-on-me | — | Judge-path pre-check on the Seeker |
-| T39 | done-with-placeholder | README draft (this commit) | Fills in from T38; every [bracket] is a real value still to come |
+| T38 | blocked-on-me | `f7d88b4` (`TEST_DATA_TIMEOUT` for the data-timeout item) | Judge-path pre-check on the Seeker (ACTIONS item 13 for the items needing a test backend) |
+| T39 | done-with-placeholder | `e5109d0` (README draft) | Fills in from T38; every [bracket] is a real value still to come |
 | T40 | blocked-on-me | — | Deploy, tag, addendum push |
 | T41 | blocked-on-me | — | Frozen benchmark run (yours only) |
 | T42 | blocked-on-me | — | Publish results |
-| T43 | blocked-on-me | release scripts (this commit) | Your keystore (ACTIONS item 11), the merge and G3, then `build-release.ps1` |
+| T43 | blocked-on-me | `e5109d0` (release scripts) | Your keystore (ACTIONS item 11), the merge and G3, then `build-release.ps1` |
 | T44 | blocked-on-me | — | Cold install (gate G7) |
 | T45 | blocked-on-me | — | Device performance |
 | T46 | blocked-on-me | — | Video capture |
 | T47 | blocked-on-me | — | Video edit and upload |
-| T48 | blocked-on-me | drafts in `README.md`, `docs/store/README.md` (this commit) | Real values, icon, screenshots from the Seeker |
+| T48 | blocked-on-me | `e5109d0` (drafts in `README.md`, `docs/store/README.md`) | Real values, icon, screenshots from the Seeker |
 | T49 | blocked-on-me | — | Final verification |
 | T50 | blocked-on-me | — | Submission |
 | T51 | blocked-on-me | — | Buffer and monitoring |

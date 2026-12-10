@@ -4,21 +4,15 @@ Updated Dec 10, 2026. Sorted by how much work each item unblocks; deadlines in I
 
 The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captures before Dec 10, 22:00 IST; test = Dec 10, 22:00 IST until Dec 12, 18:00 IST, plus older gallery screenshots.** No capture session may span 22:00 on Dec 10. Hash commitment (v1) by Dec 12, 19:00 IST; dry run Dec 11 morning; freeze Dec 13, 18:00 IST. **Items 1 and 2 are both phone work with a hard deadline: do them today, together, before 22:00, whatever the order below.**
 
-**Pushing.** Do not push anything (not even to connect Render) before both PENDING markers in `benchmark/PROTOCOL.md` are filled and committed: the first push registers whatever PROTOCOL contains. The Dec 9 history rewrite removed PLAN.md from every commit, so every local hash is new, and `origin` is the placeholder `https://github.com/<you>/afterchart.git`. Run `git remote set-url origin <url>` and `git fetch origin`, then review `git log main` in full. If the GitHub repository still holds the old history, the first push needs `git push --force origin main`.
+**Pushing.** Done: PROTOCOL v0 (`361f3e9`) was force-pushed to `https://github.com/SamarthSrivastavaa/afterchart` on Dec 10 at about 18:31 IST, replacing the pre-rewrite commit. Later pushes are ordinary `git push origin main`. The old commit `cca6258` (with PLAN.md) may stay reachable on GitHub by its id until GitHub cleans it up; ask GitHub Support to purge it if that matters.
 
-## 1. T04 PROTOCOL v0 push and dev captures (hard deadline: push before Dec 10, 22:00 IST; blocks every dev capture and the whole test set)
+## 1. T04 dev captures (v0 pushed; captures before Dec 10, 22:00 IST; blocks every dev capture and the whole test set)
 
 - Phone: Settings → System → Date & time → automatic on, time zone IST.
 - Take a time.is screenshot. Record the offset as phone minus time.is: "ahead by X s" is +X, "behind by X s" is −X. It must be under 2 s.
 - Copy every original with `adb pull -a` over the USB cable (PROTOCOL section 3; drag-and-drop is not used). With USB debugging on: `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" shell ls /sdcard/DCIM/Screenshots` to see the folder (on some phones it is `/sdcard/Pictures/Screenshots`), then `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" pull -a "/sdcard/DCIM/Screenshots/<file>" benchmark\dev\`. Check on the first one that `(Get-Item benchmark\dev\<file>).LastWriteTime` matches the time in its name within 2 s; if it does not, stop and tell me before any capture counts.
 - The PENDING markers in `benchmark/PROTOCOL.md` are filled (file-name pattern `Screenshot_YYYYMMDD_HHMMSS_<app>.png`, copy method `adb pull -a`; Q37).
-- Commit and push (add `--force` if the "Pushing" paragraph applies):
-  ```powershell
-  git add benchmark/PROTOCOL.md
-  git commit -m "T04: PROTOCOL.md v0"
-  git push origin main
-  ```
-  The time GitHub records for this push is the registration time. Paste the commit URL into the decisions log.
+- Pushed (`361f3e9`). Still yours: open `https://github.com/SamarthSrivastavaa/afterchart/commit/361f3e9fe53cd4c1cd66c2519f6bd52a87717707` and copy the push time GitHub shows (the registration time) into the decisions log.
 - Dev captures (T04 8–10, then T13 to 30 or more), all **before Dec 10, 22:00 IST**, by section 4's selection rule. Copy `benchmark/manifest_template.csv` to `benchmark/dev/manifest.csv` and fill one row per capture (`set=dev`). Put the images in `benchmark/dev/` (git-ignored).
 - Verify the pools. One-time setup, from the repo root: `npm install; cd backend; npm install; cd ..`. Then:
   ```powershell

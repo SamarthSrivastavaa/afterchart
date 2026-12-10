@@ -11,7 +11,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T01 | blocked-on-me | CoinGecko key works (T02 calls returned 200) | Devnet SOL, Vision service account, Render account, `/key` output in the log |
 | T02 | done | `6d48796`, `8948842` | — |
 | T03 | blocked-on-me | `8c9b158` (`docs/sources.md` template) | Survey screenshots and the filled table |
-| T04 | done-with-placeholder | `2bfa8ea`, `e738c33`; PROTOCOL clarified in `a508043` (Q22, Q23); split moved to Dec 10 22:00 IST, test until Dec 12 18:00 IST, commitment by Dec 12 19:00 IST (builder, Dec 10; Q36) | Your part: file-name pattern and copy method in PROTOCOL, time.is offset, push **before Dec 10 22:00 IST**, 8–10 dev captures (before Dec 10 22:00 IST), pool check |
+| T04 | done-with-placeholder | `2bfa8ea`, `e738c33`; PROTOCOL clarified in `a508043` (Q22, Q23); split moved to Dec 10 22:00 IST, test until Dec 12 18:00 IST, commitment by Dec 12 19:00 IST (builder, Dec 10; Q36) ; v0 filled (Q37) and force-pushed as `361f3e9` (Dec 10, about 18:31 IST) | Your part: the registration time from GitHub into the decisions log, time.is offset, the `adb pull -a` modified-time check on the first capture, 8–10 dev captures (before Dec 10 22:00 IST), pool check |
 | T05 | done-with-placeholder | `47686d7` (verified offline) | Your 3 hand-typed dev cases and the run (gate G1 part 1) |
 | T06 | blocked-on-me | — | `npx solana-mobile@latest create` (interactive) |
 | T07 | done-with-placeholder | `b6f7ff0`, `e051ffc`, `8a13fb1` | Render deploy and `/health`, `/health/deep` outputs |

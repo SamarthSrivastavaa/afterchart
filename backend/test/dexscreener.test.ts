@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OcrResult, OcrWord } from '../src/ocr.ts';
 import { DEXSCREENER } from '../src/sources/dexscreener.ts';
+import { SUPPORTED_SOURCES } from '../../app-src/src/config/sources.ts';
 import { SPECS } from '../src/sources/index.ts';
 import { makeParser } from '../src/sources/parser.ts';
 import { line, ocr, shift, within, word } from './layout.ts';
@@ -89,11 +90,74 @@ describe('DexScreener spec (T03 survey geometry)', () => {
     expect(parse(dexScreen({}, { m5: inkLeft }), dexScreen()).change_m5.status).toBe('unreadable');
   });
 
-  it('the ticker is not read (icon between ticker and separator; icons after the quote)', () => {
-    expect(parse(dexScreen()).ticker.status).not.toBe('read');
+  describe('pair line with the copy icon and the trending badge (geometry of dev capture S1-01)', () => {
+    /** A word with exact pixel bounds, as tesseract reported them on S1-01 (y moved by -111 to this layout). */
+    const at = (text: string, x0: number, y0: number, x1: number, y1: number): OcrWord => {
+      const n = [...text].length;
+      const cw = (x1 - x0) / n;
+      return { text, box: { x0, y0: y0 - 111, x1, y1: y1 - 111 }, symbols: [...text].map((ch, i) => ({ text: ch, box: { x0: x0 + i * cw, y0: y0 - 111, x1: x0 + (i + 1) * cw, y1: y1 - 111 } })), breakAfter: 'space' };
+    };
+    const TWO = at('TWO', 307, 510, 401, 543);
+    const ICON = at('[©', 415, 506, 441, 556);
+    const SLASH = at('/', 462, 510, 480, 551);
+    const SOL = at('SOL', 502, 510, 582, 543);
+    const BADGE = [at('¢', 611, 512, 628, 544), at('#1', 646, 513, 684, 538), at('#10', 707, 511, 772, 544)];
+    const screen = (pair: OcrWord[]) => {
+      const base = dexScreen();
+      return ocr([...pair, ...base.words.filter((w) => w.box.y0 > 600)]);
+    };
+
+    it('reads TWO / SOL: one icon-sized glyph without letters or digits between the ticker and "/" is skipped, badge glyphs after the quote do not crowd it', () => {
+      const x = parse(screen([TWO, ICON, SLASH, SOL, ...BADGE]));
+      expect(x.ticker).toMatchObject({ status: 'read', value: 'TWO' });
+      expect(x.quote_symbol).toMatchObject({ status: 'read', value: 'SOL' });
+    });
+
+    it('the flame before the rank badge read as one character (pass 2 of S1-01 read it as `0`) does not crowd the quote; without the rank after it, it does', () => {
+      const flame0 = at('0', 611, 512, 633, 544);
+      expect(parse(screen([TWO, ICON, SLASH, SOL, flame0, ...BADGE.slice(1)])).ticker).toMatchObject({ status: 'read', value: 'TWO' });
+      expect(parse(screen([TWO, ICON, SLASH, SOL, flame0])).ticker.status).not.toBe('read');
+      expect(parse(screen([TWO, ICON, SLASH, SOL, at('0X', 611, 512, 655, 544), ...BADGE.slice(1)])).ticker.status).not.toBe('read');
+      // a letter before the rank may be the quote's last letter split off (`USD` `C`): never set aside
+      expect(parse(screen([TWO, ICON, SLASH, SOL, at('C', 590, 512, 610, 544), ...BADGE.slice(1)])).ticker.status).not.toBe('read');
+    });
+
+    it('the header crop includes the pair line, so pass 2 can confirm it', () => {
+      const s = screen([TWO, ICON, SLASH, SOL, ...BADGE]);
+      expect(parser.headerBox(s)!.y0).toBeLessThanOrEqual(TWO.box.y0);
+    });
+
+    it('still reads a pair printed without the icon', () => {
+      // without the icon the separator sits closer (the icon's own 61 px span closed up)
+      expect(parse(screen([TWO, at('/', 420, 510, 438, 551), at('SOL', 460, 510, 540, 543)])).ticker).toMatchObject({ status: 'read', value: 'TWO' });
+      // the icon's span with no icon in it is too wide a gap for one pair: not read
+      expect(parse(screen([TWO, SLASH, SOL])).ticker.status).not.toBe('read');
+    });
+
+    it('null-not-guess: an icon read with a letter or digit, two icons, or an over-wide glyph is not skipped', () => {
+      // `!` and `.` are not icon readings seen on DexScreener: they may be a ticker's last letter split off
+      for (const icon of [at('[O', 415, 506, 441, 556), at('©1', 415, 506, 441, 556), at('Ⓘ', 415, 506, 441, 556), at('!', 415, 506, 441, 556), at('.', 415, 506, 441, 556)]) {
+        expect(parse(screen([TWO, icon, SLASH, SOL, ...BADGE])).ticker.status, icon.text).not.toBe('read');
+      }
+      expect(parse(screen([TWO, at('[', 407, 506, 413, 556), at('©', 418, 506, 441, 556), SLASH, SOL])).ticker.status).not.toBe('read');
+      expect(parse(screen([TWO, at('[©', 415, 506, 500, 556), at('/', 515, 510, 533, 551), at('SOL', 555, 510, 635, 543)])).ticker.status).not.toBe('read');
+    });
+
+    it('null-not-guess: a glyph with letters touching the quote, or text touching the ticker, still refuses the pair', () => {
+      expect(parse(screen([TWO, ICON, SLASH, SOL, at('ANA', 592, 510, 660, 543)])).ticker.status).not.toBe('read');
+      expect(parse(screen([at('BI', 250, 510, 298, 543), TWO, ICON, SLASH, SOL])).ticker.status).not.toBe('read');
+    });
+
+    it('pass 2 reading the icon with a letter leaves the ticker unread (both passes must agree)', () => {
+      const s = screen([TWO, ICON, SLASH, SOL, ...BADGE]);
+      const p2 = screen([TWO, at('[O', 415, 506, 441, 556), SLASH, SOL, ...BADGE]);
+      expect(parse(s, p2).ticker.status).toBe('unreadable');
+    });
   });
 
-  it('is not registered until fixtures pass and it has a ticker (PLACEHOLDER(T09))', () => {
-    expect(SPECS.map((s) => s.id)).not.toContain('dexscreener');
+  it('is registered (dev fixtures pass with zero wrong values; the ticker is readable)', () => {
+    expect(SPECS.map((s) => s.id)).toEqual(['dexscreener']);
+    // the app lists the same sources by display name
+    expect(SUPPORTED_SOURCES).toEqual(['DexScreener']);
   });
 });

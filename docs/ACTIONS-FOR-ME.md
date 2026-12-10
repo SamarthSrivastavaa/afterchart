@@ -27,12 +27,7 @@ The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captu
 
 - Done (Dec 10): two survey rounds in `docs/sources.md`. **DexScreener is source #1** (`Info` tab: labelled price, market cap and the 5M/1H/6H/24H row); GeckoTerminal #2; GMGN skipped for now.
 - **Dev captures of DexScreener on the `Info` tab** (before Dec 10 22:00 IST), so the header (`TWO / SOL`, `PRICE USD`, `MKT CAP`, the change row) is on screen. Then `npx tsx scripts/ocr-dev.ts benchmark/dev` and label them: recorded fixtures with zero wrong values are needed before the spec is registered.
-- **DexScreener ticker (blocking: no DexScreener capture can be dated until one option is chosen).** In 10 of the 11 dev captures (Dec 10) the `TICKER / SOL` line is scrolled off the top by the token's banner. In the eleventh, the copy icon makes the pair rule refuse it. Options:
-  1. **Capture rule:** scroll to the top of the `Info` tab so the pair line shows. This is a PROTOCOL change to log; test captures follow it from Dec 10 22:00 IST.
-  2. **Search by the token name** shown at the top (`HOLD Act`). This changes the candidate search (`candidates.ts`), and a name is less specific than a ticker.
-  3. **A DexScreener pair rule** that skips exactly the copy icon. This fixes only the captures where the line is visible.
-
-  Option 1 is safest and quickest, possibly with 3 for the visible-line case. Tell me which.
+- **DexScreener ticker: resolved (Dec 10, Q44).** You chose the capture view (PROTOCOL v1 draft in `docs/decisions/protocol-v1-draft.md`, for you to approve). The pair rule now reads `TWO / SOL` past the copy icon. DexScreener is registered.
 - **Pool check for the 11 dev captures:** `$env:COINGECKO_API_KEY = $env:CG; npx tsx scripts/check-manifest-pools.ts benchmark/dev/manifest.csv`. Each row prints `TOKEN MISMATCH (pool tokens <base>, <quote>)`, because `token_address` is `PENDING`. Paste the output to me and I fill in the token addresses.
 - **Q43 (decided Dec 10: engine stays conservative).** For the candidate young-pool rule, include some DexScreener captures of **young pools**: at least one under 1 h old and one under 6 h old at capture time (DexScreener's new-pairs list). I check them against CoinGecko (dev set only) and record the result in Q43.
 - Unblocks: concrete source parsers (`PLACEHOLDER(T09)` in `backend/src/sources/index.ts`).

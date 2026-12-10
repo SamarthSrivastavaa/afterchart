@@ -371,3 +371,30 @@ Cloud Vision was replaced by tesseract.js (decisions log, Dec 10). After the rev
   - **Ticker: not on screen in 10 of 11.** The token's banner pushes the `TICKER / QUOTE` line above the visible area; only the name shows (`HOLD Act`, `Quantum Pepe`). In the one capture that shows it, the copy icon and the icons after the quote make the pair rule refuse it. Without a ticker the pool search cannot run (`no_ticker`). This blocks DexScreener; options are in the decisions log.
   - **Subscript convention (Q15):** DexScreener's quote-price box prints `0.0₅8559 SOL` beside `$0.0005158`, and `0.0₅3847 SOL` beside `$0.0002318`. Both give SOL ≈ $60.3 under `total` (every zero after the point), the same as the plain `$0.001999` / `0.00003314 SOL` of the survey. So DexScreener's subscript counts every zero. The USD price box printed plain decimals on all 11.
   - **Quote tokens:** 3 of the 11 pools quote WBTC, not SOL.
+
+## Q44 (T09) DexScreener's ticker past the copy icon; registration
+
+- **Builder's decision (Dec 10):** the fix for the ticker is the capture view (PROTOCOL v1: `Info` tab, not scrolled, pair line on screen). The parser must still read the pair line past DexScreener's icons, with null-not-guess.
+- **What OCR reads (S1-01, the one dev capture with the pair line visible):**
+  - pass 1: `TWO` `[©` `/` `SOL` `¢` `#1` `#10`;
+  - pass 2 (3× crop): `TWO` `©` `/` `SOL` `0` `#1` `#10`.
+
+  The copy icon is `[©` or `©`. The trending flame is `¢` or `0`, and the rank `#1` follows it. `#10` is OCR's reading of the boost badge `⚡10`; it is not a rank.
+- **Rule (`pair.icons`, DexScreener only):**
+  - Exactly one icon between a ticker-shaped word and `/` is set aside. The icon is 1–2 of the bracket and symbol glyphs icons are read as (`[ ] ( ) { } | © ® ¢`): no letter, digit, letter-like symbol (`Ⓘ`) or other punctuation (`!` `.` may be a letter split off). It is no wider than it is tall, with each gap within the ticker's height.
+  - After the quote, an icon glyph does not count as touching text. Neither does a single non-letter character directly followed by a rank `#<digits>` (the flame). A letter there may be the quote's last letter split off (`USD` `C`), so it still refuses the pair. The rank's own text is taken from the OCR words, because its small digits make the group text null.
+  - Everything else still refuses the pair:
+    - two glyphs before `/`;
+    - an icon read with a letter or digit (`[O`, `©1`);
+    - an over-wide glyph;
+    - letters touching the quote or the ticker;
+    - pass 2 disagreeing.
+
+  Tests: `test/dexscreener.test.ts` (S1-01 geometry); the recorded fixture of S1-01 reads `TWO / SOL` in both passes.
+- **OCR words are trimmed:** tesseract returned `" -89.09%"` with a leading space on S1-23. `ocr.ts` trims each word (a word has no whitespace) and drops blank ones.
+- **Registration:** DexScreener is now in `SPECS`. Its PLACEHOLDER(T09) conditions are met:
+  - recorded fixtures exist for all 26 dev captures, with hand labels;
+  - the fixture check passes with **zero wrong values**: 24 of 26 detected, 105 of the 156 printed numbers read;
+  - the ticker is read where the pair line is on screen.
+
+  Subscript USD prices (`$0.0₄4065`) are still refused: OCR reads the subscript as `,` or merges it, so they stay null rather than guessed.

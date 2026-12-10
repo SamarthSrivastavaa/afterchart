@@ -132,14 +132,16 @@ export function fromTesseract(page: unknown, size: { width: number; height: numb
         const lineWords: OcrWord[] = [];
         for (const w of ln.words ?? []) {
           const box = validBox(w.bbox);
-          if (!box || !w.text) continue;
+          // A word has no whitespace; tesseract sometimes adds a leading space (dev capture S1-23).
+          const text = w.text?.trim();
+          if (!box || !text) continue;
           const raw = w.symbols ?? [];
           const symbols = raw.flatMap((sy) => {
             const b = validBox(sy.bbox);
             return b && sy.text ? [{ text: sy.text, box: b }] : [];
           });
-          const whole = symbols.length === raw.length && symbols.map((sy) => sy.text).join('') === w.text;
-          lineWords.push({ text: w.text, box, symbols: whole ? symbols : [], breakAfter: 'space' });
+          const whole = symbols.length === raw.length && symbols.map((sy) => sy.text).join('') === text;
+          lineWords.push({ text, box, symbols: whole ? symbols : [], breakAfter: 'space' });
         }
         if (lineWords.length) lineWords[lineWords.length - 1]!.breakAfter = 'line';
         words.push(...lineWords);

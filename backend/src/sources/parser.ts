@@ -70,8 +70,12 @@ export interface SourceSpec {
    */
   rowAnchor: readonly string[];
   fields: Partial<Record<NumberKey, NumberFieldSpec>>;
-  /** Ticker and quote printed as `TICKER <separator> QUOTE` on one line, e.g. `BONK / SOL`. */
-  pair?: { separator: string };
+  /**
+   * Ticker and quote printed as `TICKER <separator> QUOTE` on one line, e.g. `BONK / SOL`.
+   * `icons`: the source prints one icon between the ticker and the separator (DexScreener's
+   * copy button, read as `[©`) and badge icons after the quote; see `ICON_TEXT`.
+   */
+  pair?: { separator: string; icons?: boolean };
   fragments?: readonly FragmentSpec[];
 }
 
@@ -401,6 +405,14 @@ const SYMBOL_CHARS = /^[\p{L}\p{N}$._-]{1,32}$/u;
 /** A plausible ticker or quote: symbol characters with at least one letter (`12/09` is a date, not a pair). */
 const isSymbol = (s: string) => SYMBOL_CHARS.test(s) && /\p{L}/u.test(s);
 
+/**
+ * An icon as OCR reads it: one or two of the bracket and symbol glyphs icons are read as
+ * (S1-01: `[©`, `©`, `¢`), never a letter, digit, letter-like symbol (`Ⓘ`) or other
+ * punctuation (`!` `.` may be a letter split off), and no wider than it is tall.
+ */
+const ICON_TEXT = /^[[\](){}|©®¢]{1,2}$/u;
+const isIcon = (g: Group, sep: string) => g.text !== null && ICON_TEXT.test(g.text) && !g.text.includes(sep) && g.box.x1 - g.box.x0 <= height(g.box);
+
 interface PairRead {
   ticker: string;
   quote: string;
@@ -416,8 +428,21 @@ interface PairRead {
  * `BON` `K / SOL` must not read as K; the radius is at least the gap allowed inside a pair, so
  * a piece close enough to join the run always counts as touching it).
  */
-function findPairs(r: OcrResult, sep: string): PairRead[] {
-  const groups = groupWords(r.words);
+function findPairs(r: OcrResult, sep: string, icons = false): PairRead[] {
+  const all = groupWords(r.words);
+  // `icons`: exactly one icon between a symbol and the separator, each gap within the ticker's
+  // height, is set aside (the copy button). Two glyphs there, or one read with a letter, stay.
+  const skipped = new Map<Group, Group>(); // the group after the icon -> the icon
+  if (icons) {
+    for (let i = 1; i + 1 < all.length; i++) {
+      const [l, g, n] = [all[i - 1]!, all[i]!, all[i + 1]!];
+      const h = height(l.box);
+      const fits = (a: Box, b: Box) => sameLine(a, b) && b.x0 - a.x1 >= -0.25 * h && b.x0 - a.x1 <= h;
+      if (isIcon(g, sep) && l.text !== null && isSymbol(l.text) && n.text?.startsWith(sep) && fits(l.box, g.box) && fits(g.box, n.box)) skipped.set(n, g);
+    }
+  }
+  const iconSet = new Set(skipped.values());
+  const groups = all.filter((g) => !iconSet.has(g));
   const esc = sep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`^(\\S+?) ?${esc} ?(\\S+)$`, 'u');
   const out: PairRead[] = [];
@@ -428,20 +453,34 @@ function findPairs(r: OcrResult, sep: string): PairRead[] {
       const gapOk = (g: Group, k: number) => {
         if (k === 0) return true;
         const prev = run[k - 1]!.box;
-        const gap = g.box.x0 - prev.x1;
+        const icon = skipped.get(g);
+        // Across a set-aside icon, the larger of the two gaps around it counts.
+        const gap = icon ? Math.max(icon.box.x0 - prev.x1, g.box.x0 - icon.box.x1) : g.box.x0 - prev.x1;
         return sameLine(prev, g.box) && gap >= -0.25 * height(g.box) && gap <= height(g.box);
       };
       if (!run.every(gapOk)) break;
-      const raw = run.map((g) => g.text).join(' ');
-      const m = re.exec(raw);
+      const text = run.map((g) => g.text).join(' ');
+      const raw = run.map((g) => (skipped.has(g) ? `${skipped.get(g)!.text} ${g.text}` : g.text)).join(' ');
+      const m = re.exec(text);
       if (!m) continue;
       const [, ticker, quote] = m as unknown as [string, string, string];
       if (ticker.includes(sep) || quote.includes(sep) || !isSymbol(ticker) || !isSymbol(quote)) continue;
       const box = union(run.map((g) => g.box));
       const h = height(box);
       // The radius is the taller of the run and the neighbour: a gap that could join them in a pair.
+      // With `icons`, badge icons after the quote do not crowd it: an icon glyph, or one
+      // non-letter character just before a rank `#<digits>` (the flame, read `¢` or `0` on
+      // S1-01). A letter there may be the quote's own last letter, so it still crowds.
+      const badge = (o: Group) => {
+        if (isIcon(o, sep)) return true;
+        const next = groups.find((n) => n !== o && sameLine(n.box, o.box) && n.box.x0 >= o.box.x1 && n.box.x0 - o.box.x1 <= height(o.box));
+        // The rank's group text can be null (its small digits are not set low): use the words.
+        const rank = next ? next.words.map((w) => w.text).join('') : '';
+        return o.text !== null && /^\P{L}$/u.test(o.text) && /^#\d+$/.test(rank);
+      };
       const crowded = groups.some((o) => {
         const r = Math.max(h, height(o.box));
+        if (icons && o.box.x0 >= box.x1 && badge(o)) return false;
         return !run.includes(o) && sameLine(o.box, box) && o.box.x1 >= box.x0 - r && o.box.x0 <= box.x1 + r;
       });
       out.push({ ticker, quote, raw: crowded ? `${raw} (touching other text)` : raw, box, crowded });
@@ -455,8 +494,8 @@ function findPairs(r: OcrResult, sep: string): PairRead[] {
  * null when there is none, 'ambiguous' for two places on screen (even the same pair twice)
  * or a pair touching other text.
  */
-function onePair(r: OcrResult, sep: string): PairRead | null | 'ambiguous' {
-  const pairs = findPairs(r, sep);
+function onePair(r: OcrResult, sep: string, icons = false): PairRead | null | 'ambiguous' {
+  const pairs = findPairs(r, sep, icons);
   if (pairs.length === 0) return null;
   const first = pairs[0]!;
   if (pairs.some((p) => p.crowded)) return 'ambiguous';
@@ -465,13 +504,13 @@ function onePair(r: OcrResult, sep: string): PairRead | null | 'ambiguous' {
 
 function pairFields(spec: SourceSpec, pass1: OcrResult, pass2: OcrResult | null): { ticker: TextField; quote: TextField } {
   if (!spec.pair) return { ticker: ABSENT_TEXT, quote: ABSENT_TEXT };
-  const a = onePair(pass1, spec.pair.separator);
+  const a = onePair(pass1, spec.pair.separator, spec.pair.icons);
   if (a === null) return { ticker: ABSENT_TEXT, quote: ABSENT_TEXT };
   if (a === 'ambiguous') {
     const u: TextField = { raw: null, value: null, box: null, status: 'unreadable' };
     return { ticker: u, quote: u };
   }
-  const b = pass2 ? onePair(pass2, spec.pair.separator) : null;
+  const b = pass2 ? onePair(pass2, spec.pair.separator, spec.pair.icons) : null;
   const agree = b !== null && b !== 'ambiguous' && overlaps(a.box, b.box);
   const field = (v: string, other: string | undefined): TextField =>
     agree && v === other && isSymbol(v) ? { raw: a.raw, value: v, box: a.box, status: 'read' } : { raw: a.raw, value: null, box: a.box, status: 'unreadable' };
@@ -571,7 +610,7 @@ export function makeParser(spec: SourceSpec): SourceParser {
       }
       if (boxes.length === 0) return null;
       if (spec.pair) {
-        const pr = onePair(pass1, spec.pair.separator);
+        const pr = onePair(pass1, spec.pair.separator, spec.pair.icons);
         if (pr && pr !== 'ambiguous') boxes.push(pr.box);
       }
       const u = union(boxes);

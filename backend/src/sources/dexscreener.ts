@@ -18,13 +18,16 @@
  * `5M` as `SY`; `MKT CAP` was missed on 3 of 9, so it is not an anchor). GeckoTerminal
  * prints the same row in capitals but neither anchor.
  *
- * Not read: the ticker (`TWO / SOL`; OCR reads the copy icon between them as `[©`, and icons
- * follow `SOL`, so the pair rule refuses it: open, docs/sources.md), the address fragment
- * (only in the URL bar, Q16). The market cap is read but used only with a fixed supply (B6).
- * Small prices: not seen yet, so no subscript convention (a subscript price is unreadable).
+ * Ticker: `TWO [© / SOL ¢ #1`. The copy icon between the ticker and `/` and the badge icons
+ * after the quote are set aside by the pair rule's `icons` option (Q44); a glyph read with a
+ * letter or digit there still refuses the pair. Not read: the address fragment (only in the
+ * URL bar, Q16). The market cap is read but used only with a fixed supply (B6).
+ * Small prices: 10 of 26 dev captures print subscript zeros in `PRICE USD` (`$0.0₄4065`, every
+ * zero after the point counted, Q43). OCR reads the subscript as `,` or merges it, so these
+ * prices are refused (null), never guessed; no subscript convention is set.
  *
- * PLACEHOLDER(T09): not registered in `SPECS` until recorded OCR fixtures of DexScreener
- * dev captures pass the fixture check (zero wrong values), and until it has a ticker.
+ * Registered in `SPECS` (Dec 10): the recorded OCR fixtures of the 26 dev captures pass the
+ * fixture check with zero wrong values, and the ticker is read past the copy icon.
  */
 import type { SourceSpec } from './parser.ts';
 
@@ -44,6 +47,7 @@ export const DEXSCREENER: SourceSpec = {
   id: 'dexscreener',
   anchors: ['PRICE USD', 'TXNS'],
   rowAnchor: ['5M', '1H', '6H', '24H'],
+  pair: { separator: '/', icons: true },
   fields: {
     price_usd: { label: 'PRICE USD', placement: 'below', maxGap: 1.5, center: 0.2, options: { dollar: 'required', suffix: 'forbidden' } },
     market_cap_usd: { label: 'MKT CAP', placement: 'below', maxGap: 1.5, center: 0.2, options: { dollar: 'required', suffix: 'required' } },

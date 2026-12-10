@@ -6,15 +6,16 @@
  * written only from the T03 survey (docs/sources.md) and checked against recorded dev
  * fixtures (test/sources.fixtures.test.ts).
  *
- * PLACEHOLDER(T09): no source is registered yet. Anchors, field labels, sign and subscript
- * conventions come from the T03 survey, which needs real screenshots. Until a spec is
- * registered here, every check is CAN'T DATE "unsupported source".
+ * Registered: DexScreener (`Info` tab), source #1 (builder, Dec 10). Its recorded dev fixtures
+ * (26 captures, Dec 10) pass the fixture check with zero wrong values, and its pair rule reads
+ * the ticker past the copy icon (Q44). GMGN (gmgn.ts) stays unregistered (skipped, Dec 10).
  */
 import type { OcrResult } from '../ocr.ts';
+import { DEXSCREENER } from './dexscreener.ts';
 import { makeParser, type SourceSpec } from './parser.ts';
 import type { SourceParser } from './types.ts';
 
-export const SPECS: readonly SourceSpec[] = [];
+export const SPECS: readonly SourceSpec[] = [DEXSCREENER];
 
 export const PARSERS: readonly SourceParser[] = SPECS.map(makeParser);
 

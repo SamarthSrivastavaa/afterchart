@@ -23,7 +23,7 @@
 ## Wire the placeholders
 
 - [ ] `src/config/api.ts` `API_BASE_URL` = the Render URL (PLACEHOLDER(T07)).
-- [ ] `src/config/sources.ts` `SUPPORTED_SOURCES` = the sources registered in `backend/src/sources/index.ts` (PLACEHOLDER(T09)).
+- [x] `src/config/sources.ts` `SUPPORTED_SOURCES` = the sources registered in `backend/src/sources/index.ts` (`['DexScreener']` since Dec 10, checked by a backend test).
 - [ ] `src/samples/index.ts`: the three samples (PLACEHOLDER(T25); `assets/samples/README.md`).
 - [ ] `src/receipt/wallet.ts`: implement `WalletPort` with the template's code (PLACEHOLDER(T31)):
   - `connect`: the template's authorize/connect; return the account's base58 address.

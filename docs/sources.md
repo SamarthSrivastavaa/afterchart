@@ -43,9 +43,9 @@ Two more screenshots, pulled with `adb pull -a` into `benchmark/dev/survey/` (`.
 
 **Decision (Dec 10, builder: GMGN skipped for now, source #1 from DexScreener and GeckoTerminal):**
 
-1. **DexScreener is source #1** (`backend/src/sources/dexscreener.ts`, not yet registered). It labels the price (`PRICE USD`), so the level constraint exists. Without a level, the engine cannot return DATED for a pool whose creation is inside the searched record (Q43). GeckoTerminal prints its price without a label.
+1. **DexScreener is source #1** (`backend/src/sources/dexscreener.ts`, registered Dec 10, Q44). It labels the price (`PRICE USD`), so the level constraint exists. Without a level, the engine cannot return DATED for a pool whose creation is inside the searched record (Q43). GeckoTerminal prints its price without a label.
    - **Its risk:** it omits `+`, so a minus OCR dropped would read as a gain. Two guards: values must sit centred under their labels, and a number with ink beyond its first or last character is unreadable (Q43).
-   - **Open:** its ticker. The copy icon between `TWO` and `/ SOL` and the icons after `SOL` make the pair rule refuse it, and without a ticker the pool search cannot run (`no_ticker`). A DexScreener pair rule that skips exactly the copy icon needs dev captures to show the icon's OCR forms.
+   - **Ticker (resolved Dec 10, Q44):** the pair rule sets aside the copy icon between the ticker and `/` and the badge icons after the quote; S1-01 reads `TWO / SOL` in both passes. The capture view (PROTOCOL v1 draft) keeps the pair line on screen.
 2. **GeckoTerminal, source #2:** 4 signed changes, labelled row; level only from `Market Cap` with a known fixed supply.
 3. **GMGN:** skipped for now (builder, Dec 10); its spec stays, unregistered.
 

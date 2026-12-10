@@ -4,8 +4,8 @@
  *
  * Fixtures (dev captures only, from `npx tsx scripts/ocr-dev.ts benchmark/dev`), in
  * test/fixtures/ocr/:
- *   <image>.pass1.json   raw Cloud Vision response for the whole image
- *   <image>.pass2.json   { header_box, crop_box, scale, raw }: the header crop's raw response, or
+ *   <image>.pass1.json   the pass-1 OcrResult (tesseract.js) for the whole image
+ *   <image>.pass2.json   { header_box, crop_box, scale, result }: the header crop's OcrResult, or
  *                        { header_box, status: 'crop_unavailable' } when this image cannot have the crop
  *   <image>.labels.json  hand labels typed from the screenshot (LabelsSchema in fixture-check.ts:
  *                        each number as { printed, value } with the value as a plain decimal)

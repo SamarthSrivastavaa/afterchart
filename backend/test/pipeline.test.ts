@@ -159,8 +159,8 @@ describe('pipeline: screenshot → OCR → parse → candidates → match → AF
     expect(s.crops).toEqual([]);
   });
 
-  it('PLACEHOLDER(T09): with no source registered yet, the production registry declines every screenshot', async () => {
-    expect(PARSERS).toEqual([]);
+  it('the production registry holds DexScreener only and declines a screenshot from another layout', async () => {
+    expect(PARSERS.map((p) => p.id)).toEqual(['dexscreener']);
     const { body: r } = await setup({ registry: 'production' }).upload();
     expect(r).toMatchObject({ state: 'CANT_DATE', reason: 'unsupported_source' });
   });

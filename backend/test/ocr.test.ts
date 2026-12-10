@@ -66,6 +66,13 @@ describe('fromTesseract', () => {
     expect(fromTesseract(page([[w]]), null).words[0]!.symbols).toHaveLength(6);
   });
 
+  it('whitespace around a word is trimmed (dev capture S1-23: tesseract gave " -89.09%" with symbols spelling "-89.09%"); a blank word is dropped', () => {
+    const w = tword('-89.09%', 0, 0);
+    const r = fromTesseract(page([[{ ...w, text: ' -89.09%' }, { ...tword('X', 100, 0), text: '  ' }]]), null);
+    expect(r.words.map((x) => x.text)).toEqual(['-89.09%']);
+    expect(r.words[0]!.symbols).toHaveLength(7);
+  });
+
   it('no text → no words; an unexpected shape throws without quoting content', () => {
     expect(fromTesseract({ blocks: null }, null).words).toEqual([]);
     expect(fromTesseract({}, null).words).toEqual([]);

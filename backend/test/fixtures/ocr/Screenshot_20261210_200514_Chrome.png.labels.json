@@ -1,0 +1,30 @@
+{
+  "source": "dexscreener",
+  "ticker": null,
+  "quote": null,
+  "price_usd": {
+    "printed": "$0.0₄4065",
+    "value": "0.00004065"
+  },
+  "market_cap_usd": {
+    "printed": "$40K",
+    "value": "40000"
+  },
+  "change_m5": {
+    "printed": "8.41%",
+    "value": "8.41"
+  },
+  "change_h1": {
+    "printed": "4.52%",
+    "value": "4.52"
+  },
+  "change_h6": {
+    "printed": "35.33%",
+    "value": "35.33"
+  },
+  "change_h24": {
+    "printed": "33.38%",
+    "value": "33.38"
+  },
+  "fragments": []
+}

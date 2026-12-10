@@ -16,7 +16,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T06 | blocked-on-me | — | `npx solana-mobile@latest create` (interactive) |
 | T07 | done-with-placeholder | `b6f7ff0`, `e051ffc`, `8a13fb1` | Render deploy and `/health`, `/health/deep` outputs |
 | T08 | done-with-placeholder | `ff8f165`, `8cd2c63`, `e672acd` (sharp); tesseract.js swap (Q42) | OCR runs offline with the bundled model; OCR for every dev capture, 10 fields spot-checked |
-| T09 | done-with-placeholder | `344c4e7` (interval rules), `f9e4cde` (parser framework); layout detection, centring, glyph width, pass 2 at pass 1's place (Q43) | `SPECS` is empty (`PLACEHOLDER(T09)`). On the 11 dev captures `dexscreener.ts` detects 11/11 and reads price 11/11, 6h and 24h 11/11, 0 wrong; not registered until a ticker is readable (ACTIONS item 2) and fixtures are recorded. `gmgn.ts` kept, unregistered |
+| T09 | done | `344c4e7`, `f9e4cde`, Q43; Q44 (ticker past the copy icon) | DexScreener registered in `SPECS` (Dec 10): 26 recorded dev fixtures with hand labels pass with **0 wrong** (24 detected, 105 of 156 numbers read, ticker where the pair line shows). `gmgn.ts` kept, unregistered |
 | T10 | done-with-placeholder | `f82d393` | Acceptance on dev captures with a visible fragment |
 | T11 | done | `929f902` | — |
 | T12 | done-with-placeholder | `a508043`, `76e7f62` | A dev run on real captures ("at least one correct DATED") needs T09 and captures |

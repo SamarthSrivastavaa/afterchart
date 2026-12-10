@@ -1,9 +1,9 @@
 /**
  * Apps whose screenshots the backend can read, by display name, in the order shown.
- * PLACEHOLDER(T09): empty until the T03 survey fixes the supported sources and their parser
- * specs are registered in backend/src/sources/index.ts; this list must name the same sources.
+ * It must name the same sources as `SPECS` in backend/src/sources/index.ts (checked in
+ * backend/test/dexscreener.test.ts): DexScreener since Dec 10 (Q44).
  */
-export const SUPPORTED_SOURCES: readonly string[] = [];
+export const SUPPORTED_SOURCES: readonly string[] = ['DexScreener'];
 
 /** The line under "unsupported source" (E: "lists the supported apps"). */
 export function supportedLine(list: readonly string[] = SUPPORTED_SOURCES): string {

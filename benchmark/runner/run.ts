@@ -29,15 +29,14 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, write
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseCsv, parseManifest, tStarSeconds } from './manifest.ts';
+import { commitmentLines, MANDATORY, outputDir, poolAges, resultsMarkdown } from './results.ts';
 import { loadMethodConfig } from '../../backend/src/config.ts';
 import { dryrunCsv, dryrunMarkdown, dryrunName, firstDevCaptures } from './dryrun.ts';
 import { validityProblems } from './gates.ts';
-import { casesCsv, score, type ResultWindow, type RunResult, type TransformLink } from './score.ts';
+import { casesCsv, score, transformsCsv, type ResultWindow, type RunResult, type TransformLink } from './score.ts';
 import { stripMetadata } from './strip.ts';
 
 const DISPLAY_LAG_S = 120; // PROTOCOL v0 section 2
-const MANDATORY =
-  'These numbers come from N screenshots captured by the builder in December 2026. They are evidence about this method on these sources, not a guarantee of accuracy on other screenshots.';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 
 function fail(msg: string): never {
@@ -91,6 +90,15 @@ if (set === 'dev') {
     } catch {
       fail('The frozen run needs a clean checkout of tag method-v1.0.0.');
     }
+  } else {
+    // A re-score publishes the scorer that made it (T42): it must be the recorded commit.
+    let dirty = 'unknown';
+    try {
+      dirty = execFileSync('git', ['status', '--porcelain', '--', 'benchmark/runner'], { cwd: repo, encoding: 'utf8' }).trim();
+    } catch {
+      dirty = 'git status failed';
+    }
+    if (dirty) fail(`Commit benchmark/runner before scoring the test set, so RESULTS.md names the scorer that made it (${dirty.split('\n')[0]}).`);
   }
 }
 if (!existsSync(manifestPath)) fail(`No manifest at ${manifestPath}`); // a stat, not a read
@@ -122,8 +130,9 @@ const resultsRoot = join(repo, 'benchmark', 'results');
 const outDir = set === 'test' ? resultsRoot : join(resultsRoot, 'dev', new Date().toISOString().replace(/[:.]/g, '-'));
 const resultsPath = scoreOnly ? resolve(scoreOnly) : join(outDir, 'results.jsonl');
 const logPath = join(outDir, 'run.log');
-const bundlesDir = join(outDir, 'bundles');
-mkdirSync(bundlesDir, { recursive: true });
+// Re-scoring reads the bundles saved next to the results it scores.
+const bundlesDir = scoreOnly ? join(dirname(resultsPath), 'bundles') : join(outDir, 'bundles');
+if (!scoreOnly) mkdirSync(bundlesDir, { recursive: true });
 const log = (line: string) => {
   appendFileSync(logPath, `${new Date().toISOString()} ${line}\n`);
   console.log(line);
@@ -313,9 +322,14 @@ if (transformsDir) {
   for (const l of lines) links.push({ sha256: l[col('sha256')]!, original_sha256: l[col('original_sha256')]!, kind: l[col('kind')]! });
 }
 const report = score(results, rows, tStarSeconds, DISPLAY_LAG_S, links, callCap);
-mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, 'results.csv'), casesCsv(report.cases));
-writeFileSync(join(outDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`);
+// T42: published test-set outputs are never overwritten. A re-score (a corrected scorer)
+// writes into a new folder beside them, so both versions are published.
+const { dir: writeDir, rescoreOf } = outputDir(outDir, set, existsSync, new Date().toISOString().replace(/[:.]/g, '-'));
+mkdirSync(writeDir, { recursive: true });
+const once = { flag: set === 'test' ? 'wx' : 'w' } as const;
+writeFileSync(join(writeDir, 'results.csv'), casesCsv(report.cases), once);
+writeFileSync(join(writeDir, 'report.json'), `${JSON.stringify(report, null, 2)}\n`, once);
+if (Object.keys(report.transforms).length) writeFileSync(join(writeDir, 'results-transforms.csv'), transformsCsv(report), once);
 
 const m = report.overall;
 const pct = (x: number | null) => (x === null ? 'n/a' : `${(x * 100).toFixed(1)}%`);
@@ -334,7 +348,46 @@ const summary = [
   ...Object.entries(report.transforms).map(([kind, t]) => `Transform ${kind}: confidently wrong ${t.overall.cw} of ${t.overall.n} (${t.missing} without a result)`),
 ];
 console.log(`\n${summary.join('\n')}`);
-if (set === 'test') console.log(`\n${MANDATORY.replace('N screenshots', `${m.n} screenshots`)}`);
+if (set === 'test') {
+  console.log(`\n${MANDATORY.replace('N screenshots', `${m.n} screenshots`)}`);
+  // T42: RESULTS.md in D6 order, written once per output folder (flag 'wx').
+  const scored = new Set(report.cases.map((c) => c.capture_id));
+  const { ages, found } = poolAges(rows, scored, (sha) => {
+    const f = join(bundlesDir, `${sha}.json`);
+    return existsSync(f) ? (JSON.parse(readFileSync(f, 'utf8')) as unknown) : undefined;
+  });
+  console.log(`\nPool ages: ${found} of ${scored.size} bundles found in ${bundlesDir}.`);
+  const readIf = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
+  let scorerCommit: string | null = null;
+  try {
+    scorerCommit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim() || null;
+  } catch {
+    scorerCommit = null;
+  }
+  const methodVersions = [...new Set(results.map((r) => r.method_version).filter((v): v is string => typeof v === 'string'))].sort();
+  writeFileSync(
+    join(writeDir, 'RESULTS.md'),
+    resultsMarkdown(report, {
+      rows,
+      tStar: new Map(report.cases.map((c) => [c.capture_id, Date.parse(c.t_star_utc) / 1000])),
+      poolCreatedAt: ages,
+      bundlesFound: found,
+      methodVersions,
+      api,
+      performanceDoc: existsSync(join(repo, 'docs', 'performance.md')),
+      rescoreOf: rescoreOf ? relative(writeDir, rescoreOf) || '.' : null,
+      scorerCommit,
+      commitments: commitmentLines({
+        testHashes: readIf(join(repo, 'benchmark', 'test_hashes.txt')),
+        manifestHash: readIf(join(repo, 'benchmark', 'manifest_hash.txt')),
+        manifestSha256: createHash('sha256').update(readFileSync(manifestPath)).digest('hex'),
+        imageShas: rows.map((r) => r.sha256),
+      }),
+    }),
+    once,
+  );
+  console.log(`RESULTS.md written (${join(writeDir, 'RESULTS.md')}). Fill in the [BUILDER: …] sections before publishing.`);
+}
 
 if (dryrunBase) {
   // PLAN T16: benchmark/results/dryrun-<date>.csv, labelled in-sample; gates for T17.
@@ -350,4 +403,4 @@ if (dryrunBase) {
     console.log(`\nDry run: ${dryrunBase}.csv and ${dryrunBase}.md\n${md.split('## Metrics')[0]}`);
   }
 }
-console.log(`\nFiles: ${outDir}`);
+console.log(`\nFiles: ${writeDir}`);

@@ -55,6 +55,9 @@ export interface ScoredCase {
   calls: number | null;
 }
 
+/** A derived copy, scored against its original's row: the copy's own hash and kind beside it. */
+export type TransformCase = ScoredCase & { kind: string; copy_sha256: string };
+
 /** Excluded before the run: `notes` starting with "excluded:" (docs/decisions/questions.md Q22). */
 export function exclusionOf(row: ManifestRow): string | null {
   const m = /^excluded:\s*(.*)$/i.exec(row.notes.trim());
@@ -214,8 +217,8 @@ export interface Report {
   duplicate_results: number;
   window_violations: number;
   cached_results: number;
-  /** Per derived-copy kind (Telegram, crop, resize): never part of N. */
-  transforms: Record<string, { overall: Metrics; strict: Metrics; missing: number }>;
+  /** Per derived-copy kind (Telegram, crop, resize): never part of N; D5 "all of the above" per kind. */
+  transforms: Record<string, { overall: Metrics; strict: Metrics; missing: number; pool_identification: Report['pool_identification']; latency_server_ms: LatencyStats; cases: TransformCase[] }>;
   cases: ScoredCase[];
 }
 
@@ -299,16 +302,19 @@ export function score(
   }
 
   const cases = included.map((row) => caseFor(row, bySha.get(row.sha256.toLowerCase()) ?? null, tStarOf(row), lagS));
-  let named = 0;
-  let poolCorrect = 0;
-  for (const row of included) {
-    const r = bySha.get(row.sha256.toLowerCase());
-    const first = r?.windows[0];
-    if (r && first && (r.state === 'DATED' || r.state === 'SEVERAL')) {
-      named++;
-      if (first.pools[0] === row.pool_address) poolCorrect++;
+  /** D5 item 11 over (row, result) pairs. */
+  const poolId = (pairs: Array<[ManifestRow, RunResult | null]>): Report['pool_identification'] => {
+    let named = 0;
+    let correct = 0;
+    for (const [row, r] of pairs) {
+      const first = r?.windows[0];
+      if (r && first && (r.state === 'DATED' || r.state === 'SEVERAL')) {
+        named++;
+        if (first.pools[0] === row.pool_address) correct++;
+      }
     }
-  }
+    return { named, correct, rate: named ? correct / named : null };
+  };
 
   const per = (strict: boolean) => {
     const out: Record<string, Metrics> = {};
@@ -321,16 +327,25 @@ export function score(
   const linkedShas = new Set(transformLinks.map((l) => l.sha256.toLowerCase()));
   const transforms: Report['transforms'] = {};
   for (const kind of new Set(transformLinks.map((l) => l.kind))) {
-    const kc: ScoredCase[] = [];
+    const kc: TransformCase[] = [];
+    const pairs: Array<[ManifestRow, RunResult | null]> = [];
     let missing = 0;
     for (const l of transformLinks.filter((x) => x.kind === kind)) {
       const row = rowBySha.get(l.original_sha256.toLowerCase());
       if (!row || exclusionOf(row)) continue;
       const r = bySha.get(l.sha256.toLowerCase()) ?? null;
       if (!r) missing++;
-      kc.push(caseFor(row, r, tStarOf(row), lagS));
+      kc.push({ kind, copy_sha256: l.sha256.toLowerCase(), ...caseFor(row, r, tStarOf(row), lagS) });
+      pairs.push([row, r]);
     }
-    transforms[kind] = { overall: toMetrics(kc), strict: toMetrics(kc, true), missing };
+    transforms[kind] = {
+      overall: toMetrics(kc),
+      strict: toMetrics(kc, true),
+      missing,
+      pool_identification: poolId(pairs),
+      latency_server_ms: latency(pairs.map(([row, r]) => ({ ms: r?.server_ms ?? null, capture: row.capture_id }))),
+      cases: kc,
+    };
   }
 
   const unmatched = results
@@ -342,7 +357,7 @@ export function score(
     strict: toMetrics(cases, true),
     per_source: per(false),
     strict_per_source: per(true),
-    pool_identification: { named, correct: poolCorrect, rate: named ? poolCorrect / named : null },
+    pool_identification: poolId(included.map((row) => [row, bySha.get(row.sha256.toLowerCase()) ?? null])),
     latency_server_ms: latency(included.map((row) => ({ ms: bySha.get(row.sha256.toLowerCase())?.server_ms ?? null, capture: row.capture_id }))),
     latency_client_ms: latency(included.map((row) => ({ ms: bySha.get(row.sha256.toLowerCase())?.client_ms ?? null, capture: row.capture_id }))),
     calls_per_check: callStats(cases.map((c) => c.calls), callCap),
@@ -358,10 +373,18 @@ export function score(
 
 const CSV_COLUMNS = ['capture_id', 'file_name', 'image_sha256', 'source', 't_star_utc', 'state', 'reason', 'error', 'category', 'strict_category', 'windows', 'width_minutes', 'server_ms', 'calls'] as const;
 
+const csvCell = (v: unknown) => {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
 export function casesCsv(cases: ScoredCase[]): string {
-  const esc = (v: unknown) => {
-    const s = v === null || v === undefined ? '' : String(v);
-    return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-  };
-  return [CSV_COLUMNS.join(','), ...cases.map((c) => CSV_COLUMNS.map((k) => esc(c[k])).join(','))].join('\n') + '\n';
+  return [CSV_COLUMNS.join(','), ...cases.map((c) => CSV_COLUMNS.map((k) => csvCell(c[k])).join(','))].join('\n') + '\n';
+}
+
+/** Every derived copy, one row each (T42: published, not only summarised). */
+export function transformsCsv(report: Pick<Report, 'transforms'>): string {
+  const cols = ['kind', 'copy_sha256', ...CSV_COLUMNS] as const;
+  const all = Object.keys(report.transforms).sort().flatMap((k) => report.transforms[k]!.cases);
+  return [cols.join(','), ...all.map((c) => cols.map((k) => csvCell(c[k])).join(','))].join('\n') + '\n';
 }

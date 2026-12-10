@@ -3,7 +3,7 @@
  * dry run and the frozen benchmark. N comes from the manifest (after pre-registered
  * exclusions), never from the results: a capture without a result is an ERROR, shown.
  */
-import type { ManifestRow } from './manifest.ts';
+import { sameAddress, type ManifestRow } from './manifest.ts';
 
 export type Category = 'DATED-correct' | 'CW' | 'SEVERAL-containing' | 'SEVERAL-missing' | 'CANT_DATE' | 'ERROR';
 const STATES = new Set(['DATED', 'SEVERAL', 'CANT_DATE']);
@@ -78,7 +78,7 @@ export function windowCorrect(w: ResultWindow, row: ManifestRow, tStar: number, 
   const a = Date.parse(w.start) / 1000;
   const b = Date.parse(w.end) / 1000;
   const timeOk = a <= tStar && b + 60 > tStar - lagS;
-  return timeOk && w.token === row.token_address && w.pools.includes(row.pool_address);
+  return timeOk && sameAddress(w.token, row.token_address) && w.pools.some((p) => sameAddress(p, row.pool_address));
 }
 
 export function categorize(r: RunResult | null, row: ManifestRow, tStar: number, lagS: number): Category {
@@ -310,7 +310,7 @@ export function score(
       const first = r?.windows[0];
       if (r && first && (r.state === 'DATED' || r.state === 'SEVERAL')) {
         named++;
-        if (first.pools[0] === row.pool_address) correct++;
+        if (sameAddress(first.pools[0], row.pool_address)) correct++;
       }
     }
     return { named, correct, rate: named ? correct / named : null };

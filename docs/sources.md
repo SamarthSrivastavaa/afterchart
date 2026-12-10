@@ -57,6 +57,23 @@ Two more screenshots, pulled with `adb pull -a` into `benchmark/dev/survey/` (`.
 - **Quote tokens:** SOL on 8 captures, WBTC on 3.
 - **OCR:** `PRICE USD` and `TXNS` read on every capture; `1H` often read as `TH`, `5M` as `SY`, `MKT CAP` missed on 3 of 9 (Q43).
 
+## Dev captures (Dec 10, 20:05–20:07 IST): 7 more DexScreener `Info` captures (S1-12..18)
+
+- **Networks:** robinhood (3), bsc (2), elysium (1), solana (1, the same pool as S1-11). The layout is the same on every chain. Whether CoinGecko covers robinhood and elysium is unconfirmed; the pool check will show it.
+- **Ticker line:** scrolled off on all 7, so the ticker blocker (ACTIONS item 2) is unchanged.
+- **Ads:** on the two bsc captures, an ad sits between the level boxes and the change row. Detection and binding were not affected.
+- **Zero changes:** DexScreener prints `0%` in faint grey. Tesseract read none of the 5 on screen, so those values are absent (null), never wrong.
+- **USD box subscripts:** 4 of 7 print subscript zeros in `PRICE USD` itself (`$0.0₄4065`, `$0.0₉1011`). Tesseract splits these into `$0.0,` and `4065`, so price is refused on all four. The first batch never showed this (plain decimals on all 11).
+- **Result (eval against hand labels):** detected 6 of 7; price 3/7, market cap 6/7, 5m 2/7, 1h 2/7, 6h 5/7, 24h 6/7. **0 wrong.** The capture not detected (S1-12) lost `PRICE USD`, `MKT CAP` and `TXNS` in OCR, so detection refused it, as it should.
+
+## Dev captures (Dec 10, 20:10–20:12 IST): 8 more DexScreener `Info` captures (S1-19..26)
+
+- **Networks:** solana (5), bsc (2), elysium (1). The pair line is scrolled off on all 8.
+- **USD box subscripts:** 6 of 8 print subscript zeros in `PRICE USD`. Price is refused on those (Q43).
+- **Repeated horizons:** 4 captures print the same value for 6h and 24h, and S1-25 also for 1h (Q43 young-pool test).
+- **OCR:** on S1-26, `TXNS` was missed, so detection refused the page. On the same screen, OCR read the liquidity `$11K` as `$1K`. Liquidity is not parsed, but it is the same dropped-'1' failure that the glyph-width rule guards against in the fields that are parsed.
+- **Result (eval against hand labels):** detected 7 of 8; price 2/8, market cap 7/8, 5m 4/8, 1h 3/8, 6h 5/8, 24h 6/8. **0 wrong.** On S1-25, pass 2 disagreed with pass 1 on three values, which were refused.
+
 **Earlier decision (first round, superseded):**
 
 

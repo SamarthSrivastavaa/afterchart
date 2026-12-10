@@ -342,6 +342,15 @@ Cloud Vision was replaced by tesseract.js (decisions log, Dec 10). After the rev
 
     Otherwise it is recorded here as not shown.
   - **Findings:** [PENDING: pool ages and candles from CoinGecko for the 11 dev captures of Dec 10 (session S1, 19:55–19:59 IST). The screens alone cannot show a pool's age; every capture prints different 6h and 24h values, so none was under 6 h old if the hypothesis holds].
+    - **Second batch (S1-12..18, 20:05–20:07 IST):** one screen fits the pattern. On S1-18 (bsc, `Bake`), 6h and 24h both print `4.08%` while 5m prints `-15.48%` and 1h `-81.18%`. That is what a pool between 1 h and 6 h old would show if both longer horizons fall back to the since-launch change. It is one screen, and equal values can also happen by chance, so it is evidence to check, not a finding. The other six print different 6h and 24h values. S1-15 prints `0%` for 5m, 1h and 6h, which means no price change in those windows, not a young pool, since its 24h is `4.94%`.
+    - **Third batch (S1-19..26, 20:10–20:12 IST):** four more screens fit the pattern:
+      - S1-21 (solana, `2027`): 6h and 24h both `11.78%`; 1h `-5.64%`.
+      - S1-22 (solana, `Snowball`): 6h and 24h both `-88.59%`; 1h `-81.62%`.
+      - S1-23 (solana, `Debtdog`): 6h and 24h both `-89.09%`; 1h `-9.35%`.
+      - S1-25 (bsc, `Asian Lives Matter`): 1h, 6h and 24h all `8.19%`; 5m `3.89%`. If the pattern holds, that pool was under 1 h old, which would meet the plan's "at least one capture younger than 1 h" condition.
+      
+      The other four print a different value for every horizon.
+    - **Still needed:** pool creation times and minute candles for S1-18, 21, 22, 23 and 25, to check that each repeated value equals the since-launch change and nothing else. Until then the rule is not proposed.
 - **Dev captures, Dec 10 (11 DexScreener `Info`-tab captures, 9 pools; `benchmark/dev/manifest.csv`):**
   - **Detection:** tesseract misreads small grey labels (`1H` as `TH` or `H`, `5M` as `SY` or not at all; `MKT CAP` missed on 3 of 9). So:
     - detection needs `PRICE USD` and `TXNS` (read on every capture) plus 3 or more of the row's labels in order on one line (`ROW_MIN`);

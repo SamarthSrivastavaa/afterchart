@@ -22,7 +22,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseManifest } from '../../benchmark/runner/manifest.ts';
+import { parseManifest, sameAddress } from '../../benchmark/runner/manifest.ts';
 import { createCoinGecko, type Timeframe } from '../../backend/src/coingecko.ts';
 import { loadMethodConfig } from '../../backend/src/config.ts';
 import { openDb } from '../../backend/src/db.ts';
@@ -89,7 +89,7 @@ const report = await calibrateRun(
   async (row, period, t) => {
     const r = await cg.ohlcv(row.network, row.pool_address, TF[period]!, { token: row.token_address, beforeTimestamp: t + period - 1, limit: 1 }, null);
     // A pool whose base is not the row's token is a ground-truth error, never a missing candle.
-    if (r.baseAddress !== row.token_address) throw new Error(`${row.capture_id}: pool ${row.pool_address} has base ${r.baseAddress ?? 'unknown'}, the manifest says token ${row.token_address}. Fix the manifest row.`);
+    if (!sameAddress(r.baseAddress, row.token_address)) throw new Error(`${row.capture_id}: pool ${row.pool_address} has base ${r.baseAddress ?? 'unknown'}, the manifest says token ${row.token_address}. Fix the manifest row.`);
     return r.candles.find((c) => c.t === t) ?? null;
   },
   { drop },

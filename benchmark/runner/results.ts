@@ -4,7 +4,7 @@
  * read from the bundles. Limitations beyond the mandatory sentence, and deviations, are the
  * builder's words: they are left as marked placeholders, never written by the tool.
  */
-import type { ManifestRow } from './manifest.ts';
+import { sameAddress, type ManifestRow } from './manifest.ts';
 import { join } from 'node:path';
 import type { LatencyStats, Metrics, Report, ScoredCase, TransformCase } from './score.ts';
 
@@ -68,7 +68,7 @@ export function poolCreatedAtFromBundle(bundle: unknown, pool: string): number |
   const c = (bundle as { candidates?: { candidates?: unknown; rejected?: unknown } | null } | null)?.candidates;
   if (!c || typeof c !== 'object') return null;
   const all = [...(Array.isArray(c.candidates) ? c.candidates : []), ...(Array.isArray(c.rejected) ? c.rejected : [])] as Array<{ pool?: unknown; createdAt?: unknown }>;
-  const hit = all.find((x) => x && x.pool === pool && typeof x.createdAt === 'string');
+  const hit = all.find((x) => x && typeof x.pool === 'string' && sameAddress(x.pool, pool) && typeof x.createdAt === 'string');
   const t = hit ? Date.parse(hit.createdAt as string) / 1000 : Number.NaN;
   return Number.isFinite(t) ? t : null;
 }

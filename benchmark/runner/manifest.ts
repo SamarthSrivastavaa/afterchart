@@ -93,3 +93,12 @@ export function tStarSeconds(row: ManifestRow): number {
   if (t === null) throw new Error(`${row.capture_id}: t_star_utc must look like 2026-12-08T16:45:30Z`);
   return t;
 }
+
+/**
+ * Address equality as the chains define it: EVM addresses (0x…) are case-insensitive and
+ * the API returns them lowercase, while Solana's base58 addresses are case-sensitive.
+ */
+export function sameAddress(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (a == null || b == null) return false;
+  return /^0x/i.test(a) && /^0x/i.test(b) ? a.toLowerCase() === b.toLowerCase() : a === b;
+}

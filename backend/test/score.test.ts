@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MANIFEST_COLUMNS, parseManifest, tStarSeconds, type ManifestRow } from '../../benchmark/runner/manifest.ts';
+import { MANIFEST_COLUMNS, parseManifest, sameAddress, tStarSeconds, type ManifestRow } from '../../benchmark/runner/manifest.ts';
 import { casesCsv, categorize, exclusionOf, median, metrics, score, wilson, windowCorrect, windowValid, type RunResult } from '../../benchmark/runner/score.ts';
 
 const T = '2026-12-08T16:45:30Z';
@@ -172,5 +172,24 @@ describe('score', () => {
     const csv = casesCsv(score([], rows, tStarSeconds, 120).cases).trim().split('\n');
     expect(csv[0]).toBe('capture_id,file_name,image_sha256,source,t_star_utc,state,reason,error,category,strict_category,windows,width_minutes,server_ms,calls');
     expect(csv).toHaveLength(3); // header + 2 included rows, both ERROR no_result
+  });
+});
+
+describe('sameAddress: EVM case-insensitive, Solana exact', () => {
+  it('matches a mixed-case EVM address against the lowercase API form', () => {
+    expect(sameAddress('0x80D9A4c0b0372F5D8CD0fD89853ccd676154bAB6', '0x80d9a4c0b0372f5d8cd0fd89853ccd676154bab6')).toBe(true);
+    expect(sameAddress('0XABC', '0xabc')).toBe(true);
+  });
+  it('keeps base58 case-sensitive and refuses missing values', () => {
+    expect(sameAddress('FZpqHkud', 'fzpqhkud')).toBe(false);
+    expect(sameAddress('FZpqHkud', 'FZpqHkud')).toBe(true);
+    expect(sameAddress('0xabc', 'abc')).toBe(false);
+    expect(sameAddress(undefined, '0xabc')).toBe(false);
+  });
+  it('windowCorrect names a mixed-case manifest pool and token as found', () => {
+    const evm = manifest([`S1-02,S1-02.png,BBB,${T},srcA,bsc,0xAbC1,0xDeF2,S1,0.3,dev,fresh,`])[0]!;
+    const w = { start: '2026-12-08T16:44:00Z', end: '2026-12-08T16:45:00Z', token: '0xdef2', pools: ['0xabc1'] };
+    expect(windowCorrect(w, evm, tStar, 120)).toBe(true);
+    expect(windowCorrect({ ...w, pools: ['0xabc9'] }, evm, tStar, 120)).toBe(false);
   });
 });

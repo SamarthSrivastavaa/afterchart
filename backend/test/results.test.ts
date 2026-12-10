@@ -254,5 +254,7 @@ describe('RESULTS.md (D6 publication order)', () => {
     expect(poolCreatedAtFromBundle({ candidates: { candidates: [{ pool: 'POOL', createdAt: 'not a date' }] } }, 'POOL')).toBeNull();
     expect(poolCreatedAtFromBundle({ candidates: null }, 'POOL')).toBeNull();
     expect(poolCreatedAtFromBundle(null, 'POOL')).toBeNull();
+    expect(poolCreatedAtFromBundle({ candidates: { candidates: [{ pool: '0xabc1', createdAt: at }] } }, '0xAbC1')).toBe(s); // EVM: case-insensitive
+    expect(poolCreatedAtFromBundle({ candidates: { candidates: [{ pool: 'abc1', createdAt: at }] } }, 'AbC1')).toBeNull(); // base58: exact
   });
 });

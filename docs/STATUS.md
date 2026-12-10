@@ -4,7 +4,7 @@ Updated Dec 10, 2026. Commit hashes are those after the Dec 9 history rewrite (P
 
 Statuses: **done** (acceptance met, committed), **done-with-placeholder** (code complete and committed; a real input is still missing, marked `PLACEHOLDER(T##)` in code or PENDING in docs), **blocked-on-me** (needs the builder), **not started**.
 
-Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q35). Suite at `f7d88b4`: 25 test files, 411 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
+Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q35). Suite at `46ebb74`: 26 test files, 427 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
 
 | Task | Status | Evidence | What remains |
 | --- | --- | --- | --- |
@@ -49,7 +49,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T39 | done-with-placeholder | `e5109d0` (README draft) | Fills in from T38; every [bracket] is a real value still to come |
 | T40 | blocked-on-me | — | Deploy, tag, addendum push |
 | T41 | blocked-on-me | — | Frozen benchmark run (yours only) |
-| T42 | blocked-on-me | — | Publish results |
+| T42 | done-with-placeholder | 46ebb74 | Publish results. The runner writes RESULTS.md (D6 order, failed-screenshots appendix, Dec 12 commitment check), results.csv, results-transforms.csv and report.json once; a re-score goes to `rescore-<stamp>/`. Left for you after the freeze run (T41): fill in the `[BUILDER: …]` limitations and deviations, copy the images, transforms and manifest into the repo, re-hash them, then gate G5. |
 | T43 | blocked-on-me | `e5109d0` (release scripts) | Your keystore (ACTIONS item 11), the merge and G3, then `build-release.ps1` |
 | T44 | blocked-on-me | — | Cold install (gate G7) |
 | T45 | blocked-on-me | — | Device performance |

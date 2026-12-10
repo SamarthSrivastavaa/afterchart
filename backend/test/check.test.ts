@@ -134,6 +134,28 @@ describe('POST /v1/checks end to end', () => {
     expect(ff.requests.every((q) => !q.url.toString().includes(KEY))).toBe(true);
   });
 
+  it('the four % changes alone (no price, no market cap) find the true window, but the pool\'s first minutes stay a second moment (Q43)', async () => {
+    const parser = testParser({ m5: '+100.0%', h1: '+100.0%', h6: '+100.0%', h24: '+100.0%' });
+    const x = parser.parse({ text: '', words: [], width: null, height: null }, null);
+    expect(x.price_usd.status).toBe('absent');
+    expect(x.market_cap_usd.status).toBe('absent');
+    const { constraints, usable } = constraintsFrom(x);
+    expect(constraints.level).toBeUndefined();
+    expect(usable).toBe(4);
+    const { app } = setup({ parser });
+    const r = await json(await upload(app));
+    const spike = new Date((DAY0 + SPIKE * 60) * 1000).toISOString();
+    const birth = new Date(DAY0 * 1000).toISOString();
+    // The true window is found from the changes alone, with all four checked ...
+    expect(r.windows).toContainEqual(expect.objectContaining({ start: spike, width_minutes: 3, token: 'TOK', pools: ['POOL'], constraints_used: 4 }));
+    // ... but the pool's first 5 minutes have no earlier candle, so no change can be checked
+    // there; missing data is never evidence (B6), so they stay a moment and nothing is DATED.
+    expect(r.windows).toContainEqual(expect.objectContaining({ start: birth, width_minutes: 5, constraints_used: 0 }));
+    expect(r.windows).toHaveLength(2);
+    expect(r.state).toBe('SEVERAL');
+    // With a level, the same first minutes are ruled out (price 1, printed $2.000) and the check is DATED (first test).
+  });
+
   it('AFTER reuses the minute candles fetched by the matching (no extra window call)', async () => {
     const { app } = setup({ parser: spikeParser() });
     const r = await json(await upload(app));

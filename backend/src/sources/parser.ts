@@ -36,11 +36,23 @@ export interface Binding {
    * (no default: a loose reach can bind a farther, unrelated number when the value is unread).
    */
   maxGap: number;
+  /**
+   * `below` only: the largest distance between the centres of value and label, in label
+   * heights, for a source that centres values under labels (survey). A value OCR read without
+   * its first or last character (a minus where the source omits `+`) sits off centre: unreadable.
+   */
+  center?: number;
 }
 
 export interface NumberFieldSpec extends Binding {
   /** How the source prints this number (survey); `kind` comes from the field. */
   options: Omit<ParseOptions, 'kind'>;
+  /**
+   * The decimal places the source prints, by magnitude (survey): `[[100, [0]], [0, [2]]]` means
+   * 0 places from 100 up and 2 below. Any other count is unreadable, so a thousands comma OCR
+   * read as a point (`1.023%` for `1,023%`) never parses as a small number (Q43).
+   */
+  decimals?: ReadonlyArray<readonly [number, readonly number[]]>;
 }
 
 export interface FragmentSpec extends Binding {
@@ -50,8 +62,13 @@ export interface FragmentSpec extends Binding {
 
 export interface SourceSpec {
   id: string;
-  /** Labels unique to the source (2 or more); every one must appear in pass 1. */
+  /** Labels unique to the source (2 or more), never logo text; every one must appear in pass 1. */
   anchors: readonly string[];
+  /**
+   * The source's change-label row (`5M 1H 6H 24H`), 3 or more one-word labels that must appear
+   * on one line, left to right, for the source to be detected (Q43): layout, not a logo.
+   */
+  rowAnchor: readonly string[];
   fields: Partial<Record<NumberKey, NumberFieldSpec>>;
   /** Ticker and quote printed as `TICKER <separator> QUOTE` on one line, e.g. `BONK / SOL`. */
   pair?: { separator: string };
@@ -84,7 +101,7 @@ const xOverlaps = (a: Box, b: Box) => Math.min(a.x1, b.x1) > Math.max(a.x0, b.x0
 
 // ---- text groups -------------------------------------------------------------------------
 
-/** Words Vision printed with no break between them (`$`, `0.0`, `₄5123`), as one unit. */
+/** Words OCR printed with no break between them (`$`, `0.0`, `₄5123`), as one unit. */
 export interface Group {
   words: OcrWord[];
   /** Index of the first word in the OCR word list. */
@@ -108,7 +125,11 @@ const median = (xs: number[]) => {
  * digit between 0.75x and 0.9x the median height (no clear size), a symbol that is not
  * exactly one character (its position cannot be told), or a hole between two characters
  * wider than HOLE digit heights (Q40: a subscript digit OCR dropped leaves a hole, and
- * `$0.0₅224` read as `$0.0224` would be a valid price 10⁴ times too high).
+ * `$0.0₅224` read as `$0.0224` would be a valid price 10⁴ times too high), or a digit too
+ * wide for one glyph (Q43: tesseract read `$113K` as `$13K` with one `1` box over both `1`s):
+ * a `1` wider than the median of the other digits (a real `1` is about half as wide), or than
+ * ONE_MAX digit heights when there are no other digits; another digit wider than WIDE_MAX
+ * times that median.
  */
 export function symbolText(symbols: readonly OcrSymbol[]): string | null {
   const joined = symbols.map((s) => s.text).join('');
@@ -118,6 +139,13 @@ export function symbolText(symbols: readonly OcrSymbol[]): string | null {
   const h = median(digits.map((s) => height(s.box)));
   if (!(h > 0)) return null;
   for (let i = 1; i < symbols.length; i++) if (symbols[i]!.box.x0 - symbols[i - 1]!.box.x1 > HOLE * h) return null;
+  const width = (s: OcrSymbol) => s.box.x1 - s.box.x0;
+  const ones = digits.filter((s) => s.text === '1');
+  const others = digits.filter((s) => s.text !== '1');
+  if (others.length > 0) {
+    const wm = median(others.map(width));
+    if (ones.some((s) => width(s) > wm) || others.some((s) => width(s) > WIDE_MAX * wm)) return null;
+  } else if (ones.some((s) => width(s) > ONE_MAX * h)) return null;
   if (digits.length < 2) return joined;
   const ratio = (s: OcrSymbol) => height(s.box) / h;
   if (digits.some((s) => ratio(s) >= SUB_MAX && ratio(s) < FULL_MIN)) return null;
@@ -137,13 +165,30 @@ export function symbolText(symbols: readonly OcrSymbol[]): string | null {
 /** Below this share of the median digit height a digit is small (B5); from it up to FULL_MIN it is unclear. */
 const SUB_MAX = 0.75;
 const FULL_MIN = 0.9;
+/** Widest `1` when no other digit is there to compare, in digit heights: a real `1` is about 0.27 (DexScreener), two merged 0.68 (Q43). */
+const ONE_MAX = 0.6;
+/** Widest other digit, as a multiple of the median width of the digits other than `1` (Q43). */
+const WIDE_MAX = 1.4;
 /** Largest gap between two characters of a group with digits, in digit heights (Q40). */
 const HOLE = 0.25;
+/** True when a word's box reaches more than HOLE digit heights beyond its first or last symbol. */
+function edgeGap(words: readonly OcrWord[]): boolean {
+  const digits = words.flatMap((w) => w.symbols).filter((s) => /^[0-9]$/.test(s.text));
+  const h = median(digits.map((s) => height(s.box)));
+  if (!(h > 0)) return true;
+  return words.some((w) => {
+    if (w.symbols.length === 0) return false;
+    const x0 = Math.min(...w.symbols.map((s) => s.box.x0));
+    const x1 = Math.max(...w.symbols.map((s) => s.box.x1));
+    return x0 - w.box.x0 > HOLE * h || w.box.x1 - x1 > HOLE * h;
+  });
+}
+
 /** Largest gap between words joined into one group, in text heights. */
 const JOIN_GAP = 0.3;
 
 /**
- * Consecutive words joined where Vision reports no break, they continue the line, and the
+ * Consecutive words joined where OCR reports no break, they continue the line, and the
  * gap between them is at most 0.3 text heights (a missing break never joins distant text).
  */
 export function groupWords(words: readonly OcrWord[], skip: ReadonlySet<number> = new Set()): Group[] {
@@ -154,7 +199,9 @@ export function groupWords(words: readonly OcrWord[], skip: ReadonlySet<number> 
     const symbols = cur.words.flatMap((w) => w.symbols);
     const joined = cur.words.map((w) => w.text).join('');
     // Symbols must account for every character, or subscript detection cannot be trusted.
-    const text = symbols.length === [...joined].length ? symbolText(symbols) : /[0-9]/.test(joined) ? null : joined;
+    let text = symbols.length === [...joined].length ? symbolText(symbols) : /[0-9]/.test(joined) ? null : joined;
+    // Ink at either end that no character accounts for (a dropped first or last character): unreadable (Q43).
+    if (text !== null && /[0-9]/.test(text) && edgeGap(cur.words)) text = null;
     groups.push({ words: cur.words, first: cur.first, box: union(cur.words.map((w) => w.box)), text });
     cur = null;
   };
@@ -198,8 +245,10 @@ export function findLabel(words: readonly OcrWord[], label: string): LabelHit[] 
 
 /**
  * The single occurrence of each binding's label, or null when it is missing or ambiguous.
- * Labels sharing a row id keep only occurrences that sit on one line with an occurrence of
- * every other label in that row.
+ * Labels sharing a row id keep only occurrences that sit on one line with occurrences of at
+ * least ROW_MIN − 1 other labels of that row (all of them, for a shorter row): one misread
+ * label (`1H` as `TH`) loses only its own value, while a chart's timeframe selector, which
+ * repeats only `5M` and `1H`, still never counts (Q43).
  */
 function resolveLabels(words: readonly OcrWord[], bindings: ReadonlyMap<string, Binding>): Map<string, { hit: LabelHit | null; found: boolean }> {
   const all = new Map<string, LabelHit[]>();
@@ -210,7 +259,8 @@ function resolveLabels(words: readonly OcrWord[], bindings: ReadonlyMap<string, 
     const found = hits.length > 0;
     if (b.row !== undefined) {
       const peers = [...bindings].filter(([k, p]) => k !== key && p.row === b.row).map(([k]) => all.get(k)!);
-      hits = hits.filter((h) => peers.every((ph) => ph.some((p) => sameLine(p.box, h.box))));
+      const need = Math.min(ROW_MIN - 1, peers.length);
+      hits = hits.filter((h) => peers.filter((ph) => ph.some((p) => sameLine(p.box, h.box))).length >= need);
     }
     out.set(key, { hit: hits.length === 1 ? hits[0]! : null, found });
   }
@@ -233,6 +283,7 @@ function bindValue(label: Box, b: Binding, groups: readonly Group[]): Group | nu
     const row = candidates.filter((c) => c.d <= top + 0.5 * h);
     row.sort((p, q) => Math.abs(centerX(p.g.box) - centerX(label)) - Math.abs(centerX(q.g.box) - centerX(label)));
     if (row.length > 1 && Math.abs(centerX(row[0]!.g.box) - centerX(label)) === Math.abs(centerX(row[1]!.g.box) - centerX(label))) return null;
+    if (b.center !== undefined && Math.abs(centerX(row[0]!.g.box) - centerX(label)) > b.center * h) return null;
     return row[0]!.g;
   }
   const maxGap = b.maxGap * h;
@@ -267,6 +318,8 @@ function nearClock(g: Group, words: readonly OcrWord[]): boolean {
 interface PassRead {
   /** Bound value group per binding key (null when the label is missing or ambiguous, or no value binds). */
   values: Map<string, Group | null>;
+  groups: Group[];
+  words: readonly OcrWord[];
   labels: Map<string, { hit: LabelHit | null; found: boolean }>;
 }
 
@@ -286,7 +339,7 @@ function readPass(r: OcrResult, bindings: ReadonlyMap<string, Binding>): PassRea
   const uses = new Map<Group, number>();
   for (const g of values.values()) if (g) uses.set(g, (uses.get(g) ?? 0) + 1);
   for (const [key, g] of values) if (g && uses.get(g)! > 1) values.set(key, null);
-  return { values, labels };
+  return { values, labels, groups, words: r.words };
 }
 
 // ---- fields ------------------------------------------------------------------------------
@@ -305,17 +358,35 @@ function parseGroup(g: Group | null, key: NumberKey, spec: NumberFieldSpec): Par
   const p = parsePrinted(g.text, { ...spec.options, kind: KIND[key] });
   // A level of zero is not a price or a market cap.
   if (p && KIND[key] === 'level' && !(p.value > 0)) return null;
+  if (p && spec.decimals) {
+    const band = spec.decimals.find(([from]) => Math.abs(p.value) >= from);
+    if (!band || !band[1].includes(p.decimals)) return null;
+  }
   return p;
+}
+
+/**
+ * Pass 2's reading of a value pass 1 bound: the one pass-2 group at the same place (overlapping
+ * half the smaller box), isolated and away from a clock (Q43). Pass 2 does not look for the
+ * labels again: they were found in pass 1, and the second reading is of the value's pixels.
+ */
+function secondReading(g1: Group | null, p2: PassRead | null): Group | null {
+  if (!g1 || !p2) return null;
+  const a = (b: Box) => (b.x1 - b.x0) * (b.y1 - b.y0);
+  const inter = (b: Box) => Math.max(0, Math.min(b.x1, g1.box.x1) - Math.max(b.x0, g1.box.x0)) * Math.max(0, Math.min(b.y1, g1.box.y1) - Math.max(b.y0, g1.box.y0));
+  const here = p2.groups.filter((g) => inter(g.box) >= 0.5 * Math.min(a(g.box), a(g1.box)));
+  if (here.length !== 1) return null;
+  const g = here[0]!;
+  return isolated(g, p2.groups) && !nearClock(g, p2.words) ? g : null;
 }
 
 function numberField(key: NumberKey, spec: NumberFieldSpec, p1: PassRead, p2: PassRead | null): NumberField {
   const label = p1.labels.get(key)!;
   if (!label.found) return ABSENT_NUMBER;
   const g1 = p1.values.get(key) ?? null;
-  const g2 = p2?.values.get(key) ?? null;
   const a = parseGroup(g1, key, spec);
-  // Pass 2 must read the same place on the screen, or it is not a second reading of this value.
-  const b = g1 && g2 && overlaps(g1.box, g2.box) ? parseGroup(g2, key, spec) : null;
+  // Pass 2 reads the same place on the screen, or it is not a second reading of this value.
+  const b = parseGroup(secondReading(g1, p2), key, spec);
   const agreement = passAgreement(a, b);
   const raw = g1?.text ?? null;
   if (agreement !== 'agree' || !a) {
@@ -341,7 +412,7 @@ interface PairRead {
 
 /**
  * Every `TICKER sep QUOTE` on one line, from 1–3 consecutive groups at most one text height
- * apart, with no other text within one text height of either end (Vision may split a word:
+ * apart, with no other text within one text height of either end (OCR may split a word:
  * `BON` `K / SOL` must not read as K; the radius is at least the gap allowed inside a pair, so
  * a piece close enough to join the run always counts as touching it).
  */
@@ -439,16 +510,44 @@ function bindingsOf(spec: SourceSpec): Map<string, Binding> {
 export function validateSpec(spec: SourceSpec): void {
   if (!/^[a-z0-9-]+$/.test(spec.id)) throw new Error(`source id: ${spec.id}`);
   if (spec.anchors.length < 2 || spec.anchors.some((a) => !/^\S+( \S+)*$/.test(a))) throw new Error(`${spec.id}: needs 2 or more anchors`);
+  if (spec.rowAnchor.length < 3 || spec.rowAnchor.some((a) => !/^\S+$/.test(a)) || new Set(spec.rowAnchor).size !== spec.rowAnchor.length) {
+    throw new Error(`${spec.id}: rowAnchor needs 3 or more distinct one-word labels`);
+  }
   const labels = [...bindingsOf(spec).values()].map((b) => b.label);
   if (labels.some((l) => !/^\S+( \S+)*$/.test(l))) throw new Error(`${spec.id}: label spacing`);
   if (new Set(labels).size !== labels.length) throw new Error(`${spec.id}: two fields share a label`);
   if (spec.pair && !/^\S+$/.test(spec.pair.separator)) throw new Error(`${spec.id}: pair separator`);
   for (const b of bindingsOf(spec).values()) if (!(Number.isFinite(b.maxGap) && b.maxGap > 0)) throw new Error(`${spec.id}: ${b.label} needs a maxGap from the survey`);
+  for (const b of bindingsOf(spec).values()) {
+    if (b.center !== undefined && (b.placement !== 'below' || !(Number.isFinite(b.center) && b.center > 0))) throw new Error(`${spec.id}: ${b.label} center is for below placement, > 0`);
+  }
   // A label inside another label or an anchor would match there and bind that phrase's value.
   const contains = (outer: string, inner: string) => ` ${outer} `.includes(` ${inner} `);
   for (const l of labels) {
     for (const o of [...labels, ...spec.anchors]) if (o !== l && contains(o, l)) throw new Error(`${spec.id}: label "${l}" is inside "${o}"`);
   }
+}
+
+/** Fewest labels of a row that must be read on one line (OCR misreads small labels: `1H` as `TH`). */
+export const ROW_MIN = 3;
+
+/**
+ * Some line shows at least ROW_MIN labels of the row (all, for a shorter row), in the row's
+ * order, each to the right of the one before (Q43).
+ */
+export function rowOnOneLine(words: readonly OcrWord[], row: readonly string[]): boolean {
+  const need = Math.min(ROW_MIN, row.length);
+  const longest = (prev: OcrWord, k: number): number => {
+    let best = 1;
+    for (let j = k + 1; j < row.length; j++) {
+      for (const w of words) if (w.text === row[j] && w.box.x0 > prev.box.x1 && sameLine(prev.box, w.box)) best = Math.max(best, 1 + longest(w, j));
+    }
+    return best;
+  };
+  return words.some((w) => {
+    const k = row.indexOf(w.text);
+    return k >= 0 && longest(w, k) >= need;
+  });
 }
 
 export function makeParser(spec: SourceSpec): SourceParser {
@@ -459,7 +558,7 @@ export function makeParser(spec: SourceSpec): SourceParser {
   return {
     id: spec.id,
     anchors: spec.anchors,
-    detect: (pass1) => anchorsIn(pass1).length === spec.anchors.length,
+    detect: (pass1) => anchorsIn(pass1).length === spec.anchors.length && rowOnOneLine(pass1.words, spec.rowAnchor),
 
     headerBox(pass1) {
       const p = readPass(pass1, bindings);
@@ -494,9 +593,9 @@ export function makeParser(spec: SourceSpec): SourceParser {
       (spec.fragments ?? []).forEach((_, i) => {
         const key = `fragment:${i}`;
         const g1 = p1.values.get(key) ?? null;
-        const g2 = p2?.values.get(key) ?? null;
+        const g2 = secondReading(g1, p2);
         const f1 = toFragment(g1?.text ?? null);
-        const f2 = g1 && g2 && overlaps(g1.box, g2.box) ? toFragment(g2.text) : null;
+        const f2 = g2 ? toFragment(g2.text) : null;
         if (f1 && f2 && sameFragment(f1, f2)) address_fragments.push({ raw: g1!.text!, fragment: f1, box: g1!.box });
       });
       return {

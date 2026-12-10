@@ -1,6 +1,6 @@
 # Source survey (T03)
 
-**Partly filled (Dec 10, 2026).** Built from three screenshots the builder took on the capture phone in mobile Chrome (in `benchmark/dev/survey/`, git-ignored, pulled with `adb pull -a`). Parsers (T09, T15) are written only from what this table records. Every cell gives only what the screenshot shows; "not visible" means this screenshot does not show it, not that the app lacks it.
+**Partly filled (Dec 10, 2026).** Built from five screenshots (two rounds, below) the builder took on the capture phone in mobile Chrome (in `benchmark/dev/survey/`, git-ignored, pulled with `adb pull -a`). Parsers (T09, T15) are written only from what this table records. Every cell gives only what the screenshot shows; "not visible" means this screenshot does not show it, not that the app lacks it.
 
 | Field | Source A: DexScreener | Source B: GeckoTerminal (per the builder; the name is not visible on screen) | Source C: GMGN |
 | --- | --- | --- | --- |
@@ -25,7 +25,40 @@
 
 **Caveat on Source C's example:** all four changes are equal (`+31.41%`) and the page shows `B. Curve 6%`, so this token may be very new; the unlabelled `14s` and `29d` are not read as anything. It shows the layout, not a typical capture.
 
-**Decision (T03 acceptance):**
+## Second round (Dec 10, 19:35–19:36 IST): the headers
+
+Two more screenshots, pulled with `adb pull -a` into `benchmark/dev/survey/` (`.png`, modified times equal to the names). Read by eye; the tesseract column says what the bundled engine read on pass 1 (Q42).
+
+| Field | DexScreener, `Info` tab: `Screenshot_20261210_193536_Chrome.png` | GeckoTerminal, page top: `Screenshot_20261210_193621_Chrome.png` |
+| --- | --- | --- |
+| Ticker / pair | `TWO / SOL` on one line, with a copy icon after `TWO` (tesseract: `TWO [© / SOL`) and `#1`, `⚡10` after `SOL` | `TripleT /SOL` with icons between (tesseract: `TripleT © ©/soL`) |
+| Address fragment | Not on the page (URL bar only: `dexscreener.com/solana/hdn…`) | Creator wallet `by E167V…WhFF` (a wallet: never used, Q16); no token or pool fragment |
+| Price label and example | `PRICE USD` above `$0.001999`; a second box `PRICE` above `0.00003314 SOL` | No label: `$0.002215` large, then `↑ 26.78% / 0.00003676 SOL` |
+| Market cap label and example | `MKT CAP` above `$1.9M` (also `FDV $1.9M`, `LIQUIDITY $113K`) | `2.21M MCAP` (label after the value); `Market Cap` above `$2.2M` lower down |
+| 5m / 1h / 6h / 24h | `5M 1H 6H 24H` on one row, values below: `-4.26%  -0.36%  69.27%  932%` | `5M 1H 6H 24H` on one row, values below: `-0.82%  -2.8%  -8.97%  +26.78%` |
+| `+` on positive changes? | **No** (`69.27%`, `932%`; colour only) | Yes (`+26.78%`) |
+| Decimal places on % changes | 2, or none (`932%`) | 1 or 2 (`-2.8%`, `-8.97%`) |
+| Labels for detection (tesseract read them exactly) | `PRICE USD`, `MKT CAP`, `TXNS`, `LIQUIDITY`, `BUYERS`, `SELLERS` + the row `5M 1H 6H 24H` | `Holders`, `Net Buy`, `Security`, `Audits` + the same row (`FDV` was read as `EDV`) |
+| Small prices | Not visible on this token | Not visible on this token |
+
+**Decision (Dec 10, builder: GMGN skipped for now, source #1 from DexScreener and GeckoTerminal):**
+
+1. **DexScreener is source #1** (`backend/src/sources/dexscreener.ts`, not yet registered). It labels the price (`PRICE USD`), so the level constraint exists. Without a level, the engine cannot return DATED for a pool whose creation is inside the searched record (Q43). GeckoTerminal prints its price without a label.
+   - **Its risk:** it omits `+`, so a minus OCR dropped would read as a gain. Two guards: values must sit centred under their labels, and a number with ink beyond its first or last character is unreadable (Q43).
+   - **Open:** its ticker. The copy icon between `TWO` and `/ SOL` and the icons after `SOL` make the pair rule refuse it, and without a ticker the pool search cannot run (`no_ticker`). A DexScreener pair rule that skips exactly the copy icon needs dev captures to show the icon's OCR forms.
+2. **GeckoTerminal, source #2:** 4 signed changes, labelled row; level only from `Market Cap` with a known fixed supply.
+3. **GMGN:** skipped for now (builder, Dec 10); its spec stays, unregistered.
+
+## Dev captures (Dec 10, 19:55–19:59 IST): 11 DexScreener `Info` captures
+
+- **Ticker line:** visible in 1 of 11. On tokens with a banner image, the page opens scrolled so that the `TICKER / QUOTE` line is above the screen; only the token name shows at the top.
+- **Change decimals:** 0 places from 100% up, with a thousands comma (`319%`, `1,023%`, `2,585%`); 2 places below (`0.07%`, `25.80%`). No `+`.
+- **Small prices:** the USD box printed plain decimals on all 11 (`$0.0001887`). The quote box uses subscript zeros counting every zero after the point (`0.0₅8559 SOL` = 0.000008559; Q15, Q43).
+- **Quote tokens:** SOL on 8 captures, WBTC on 3.
+- **OCR:** `PRICE USD` and `TXNS` read on every capture; `1H` often read as `TH`, `5M` as `SY`, `MKT CAP` missed on 3 of 9 (Q43).
+
+**Earlier decision (first round, superseded):**
+
 
 - **Partly met.** GMGN prints a ticker (`USELLUGAY`, unlabelled), a level (`Price`) and 4 % horizons with labels. The parser cannot read an unlabelled ticker yet, so GMGN dates nothing until a ticker rule exists (Q39).
 - **Not yet met:** "2–3 candidate sources chosen". The header fields of DexScreener and GeckoTerminal are not recorded (chart view only).

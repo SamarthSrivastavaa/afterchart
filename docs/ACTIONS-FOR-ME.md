@@ -25,23 +25,27 @@ The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captu
 
 ## 2. T03 source survey (blocks the parser, every real check, T12 dev run, T14, T16, gates G1 part 2 and G2, T15)
 
-- First pass done (Dec 10): `docs/sources.md` partly filled from the three screenshots in `benchmark/dev/survey/`. GMGN is the provisional source #1 (ticker unlabelled, Q39). The DexScreener and GeckoTerminal screenshots show only the chart, so their header fields are not recorded.
-- Retake, in mobile Chrome, and pull each with `adb pull -a` into `benchmark/dev/survey/`:
-  - DexScreener: the same token page on the `Info` tab, or scrolled to the top, so that price, market cap and the 5M/1H/6H/24H row are on screen;
-  - GeckoTerminal: the token page scrolled to the top (header with price and % changes);
-  - GMGN: two more tokens **without `B. Curve` on the page**, one with a small price. For that one, also note the supply the app shows (for example on its info section), so the subscript convention can be checked (Q15). These decide the ticker rule (Q39).
-- Tell me when they are in; I fill the table from them.
-- For the subscript-zero convention (Q15): note the market cap and the circulating supply shown in the same app for the small-price token, so the convention can be checked by hand (price ≈ market cap ÷ supply).
+- Done (Dec 10): two survey rounds in `docs/sources.md`. **DexScreener is source #1** (`Info` tab: labelled price, market cap and the 5M/1H/6H/24H row); GeckoTerminal #2; GMGN skipped for now.
+- **Dev captures of DexScreener on the `Info` tab** (before Dec 10 22:00 IST), so the header (`TWO / SOL`, `PRICE USD`, `MKT CAP`, the change row) is on screen. Then `npx tsx scripts/ocr-dev.ts benchmark/dev` and label them: recorded fixtures with zero wrong values are needed before the spec is registered.
+- **DexScreener ticker (blocking: no DexScreener capture can be dated until one option is chosen).** In 10 of the 11 dev captures (Dec 10) the `TICKER / SOL` line is scrolled off the top by the token's banner. In the eleventh, the copy icon makes the pair rule refuse it. Options:
+  1. **Capture rule:** scroll to the top of the `Info` tab so the pair line shows. This is a PROTOCOL change to log; test captures follow it from Dec 10 22:00 IST.
+  2. **Search by the token name** shown at the top (`HOLD Act`). This changes the candidate search (`candidates.ts`), and a name is less specific than a ticker.
+  3. **A DexScreener pair rule** that skips exactly the copy icon. This fixes only the captures where the line is visible.
+
+  Option 1 is safest and quickest, possibly with 3 for the visible-line case. Tell me which.
+- **Pool check for the 11 dev captures:** `$env:COINGECKO_API_KEY = $env:CG; npx tsx scripts/check-manifest-pools.ts benchmark/dev/manifest.csv`. Each row prints `TOKEN MISMATCH (pool tokens <base>, <quote>)`, because `token_address` is `PENDING`. Paste the output to me and I fill in the token addresses.
+- **Q43 (decided Dec 10: engine stays conservative).** For the candidate young-pool rule, include some DexScreener captures of **young pools**: at least one under 1 h old and one under 6 h old at capture time (DexScreener's new-pairs list). I check them against CoinGecko (dev set only) and record the result in Q43.
 - Unblocks: concrete source parsers (`PLACEHOLDER(T09)` in `backend/src/sources/index.ts`).
 
-## 3. T01 Cloud Vision credentials (blocks every real OCR call: T08 acceptance, dev fixtures, the dry run)
+## 3. T01 accounts and keys (OCR needs none since Dec 10: tesseract.js, Q42)
 
-- Google Cloud: create a project, enable the Cloud Vision API, create a service account with no roles, download its JSON key to a folder **outside** the repo. In `backend/.env` set `GOOGLE_APPLICATION_CREDENTIALS=<that path>`.
+- If `/.env.example` or your `backend/.env` still has `GOOGLE_APPLICATION_CREDENTIALS`, delete that line (I may not open `.env*` files). The backend no longer reads it.
+- OCR fixtures for dev captures now run offline: `npx tsx scripts/ocr-dev.ts benchmark/dev --spec gmgn` (repo root) (`--spec gmgn` uses the unregistered GMGN spec).
 - Make sure `backend/.env` uses the variable names in `/.env.example` (the backend reads `COINGECKO_API_KEY`, not `CG`).
 - Devnet SOL for the Seeker wallet (faucet.solana.com, paste the Seed Vault address); check that the balance shows in Seed Vault.
 - A Render account (deploy is item 6).
 - Check the CoinGecko key: `curl.exe -s -H "x-cg-pro-api-key: $env:CG" https://pro-api.coingecko.com/api/v3/key` and paste the plan and rate-limit fields (not the key) into the decisions log.
-- Unblocks: T08 live OCR, T07 deploy, T30 Genesis check.
+- Unblocks: T07 deploy, T30 Genesis check.
 
 ## 4. T05 minimum matching experiment (gate G1 part 1, within 24 h of the captures)
 

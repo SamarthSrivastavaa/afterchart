@@ -3,7 +3,7 @@
  * as test fixtures. Offline: the model is bundled in backend/tessdata.
  *
  * Usage (repo root):
- *   npx tsx scripts/ocr-dev.ts benchmark/dev [--spec gmgn]
+ *   npx tsx scripts/ocr-dev.ts benchmark/dev [--spec gmgn|dexscreener]
  * `--spec <id>` detects with that source spec even before it is registered in SPECS (its
  * registration needs these fixtures first).
  *
@@ -22,12 +22,13 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync,
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTesseractOcr, HEADER_SCALE, imageCropper, OcrUnavailableError, tesseractRecognizer } from '../backend/src/ocr.ts';
+import { DEXSCREENER } from '../backend/src/sources/dexscreener.ts';
 import { GMGN } from '../backend/src/sources/gmgn.ts';
 import { detectSource, PARSERS } from '../backend/src/sources/index.ts';
 import { makeParser } from '../backend/src/sources/parser.ts';
 
 /** Specs not yet registered, selectable with --spec. */
-const UNREGISTERED = { gmgn: GMGN } as const;
+const UNREGISTERED = { gmgn: GMGN, dexscreener: DEXSCREENER } as const;
 
 /**
  * Hand labels (backend/test/fixture-check.ts): source id, ticker and quote as shown; each
@@ -58,7 +59,7 @@ const specAt = args.indexOf('--spec');
 const specId = specAt >= 0 ? args[specAt + 1] : undefined;
 if (specAt >= 0 && !(specId && specId in UNREGISTERED)) fail(`--spec needs one of: ${Object.keys(UNREGISTERED).join(', ')}`);
 const rest = args.filter((_, i) => specAt < 0 || (i !== specAt && i !== specAt + 1));
-if (rest.length !== 1) fail('usage: npx tsx scripts/ocr-dev.ts benchmark/dev [--spec gmgn]');
+if (rest.length !== 1) fail('usage: npx tsx scripts/ocr-dev.ts benchmark/dev [--spec gmgn|dexscreener]');
 const arg = rest[0]!;
 const parsers = specId ? [...PARSERS, makeParser(UNREGISTERED[specId as keyof typeof UNREGISTERED])] : PARSERS;
 const devDir = fileURLToPath(new URL('../benchmark/dev/', import.meta.url));

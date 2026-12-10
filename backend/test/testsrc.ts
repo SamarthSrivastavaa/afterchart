@@ -6,6 +6,7 @@ import { line, ocr, word, type WordOpts } from './layout.ts';
 export const SPEC: SourceSpec = {
   id: 'testsrc',
   anchors: ['TESTSRC', 'Txns'],
+  rowAnchor: ['5M', '1H', '6H', '24H'],
   fields: {
     price_usd: { label: 'PRICE USD', placement: 'below', maxGap: 1.5, options: { dollar: 'required', suffix: 'forbidden', subscript: 'additional' } },
     market_cap_usd: { label: 'MKT CAP', placement: 'below', maxGap: 1.5, options: { dollar: 'required', suffix: 'required' } },

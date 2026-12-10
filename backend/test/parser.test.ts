@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { parsePrinted } from '../src/intervals.ts';
 import type { Box, OcrResult } from '../src/ocr.ts';
 import { detectSource } from '../src/sources/index.ts';
-import { groupWords, makeParser, symbolText, union, validateSpec } from '../src/sources/parser.ts';
+import { groupWords, makeParser, rowOnOneLine, symbolText, union, validateSpec } from '../src/sources/parser.ts';
 import { checkCase, loadFixtures, readCount, type Labels } from './fixture-check.ts';
 import { line, ocr, retext, shift, toCropCoords, within, word } from './layout.ts';
 import { screen, SPEC } from './testsrc.ts';
@@ -549,3 +549,118 @@ describe('a printed clock is never read (Q41)', () => {
   });
 });
 
+describe('layout detection, centring and number edges (Q43)', () => {
+  const noRow = (drop: string) => ocr(screen().words.filter((w) => !(w.text === drop && w.box.y0 === 260)));
+  it('detection needs the change-label row on one line, left to right, besides the anchors', () => {
+    expect(parser.detect(screen())).toBe(true);
+    expect(parser.detect(noRow('24H'))).toBe(true); // 3 of 4 (OCR misreads small labels: `1H` as `TH`)
+    expect(parser.detect(ocr(noRow('24H').words.filter((w) => !(w.text === '6H' && w.box.y0 === 260))))).toBe(false); // the selector has 5M and 1H only
+    // at least 3 labels, in the row's order, on one line
+    const r = (y6: number, x6: number, y24: number) => [word('5M', 20, 260), word('1H', 150, 260), word('6H', x6, y6), word('24H', 410, y24)];
+    expect(rowOnOneLine(r(260, 280, 260), SPEC.rowAnchor)).toBe(true);
+    expect(rowOnOneLine(r(260, 280, 300), SPEC.rowAnchor)).toBe(true); // 24H on another line: 3 remain
+    expect(rowOnOneLine(r(300, 280, 300), SPEC.rowAnchor)).toBe(false); // 2 + 2 on two lines
+    expect(rowOnOneLine(r(260, 100, 300), SPEC.rowAnchor)).toBe(false); // 6H out of order, 24H elsewhere
+    expect(rowOnOneLine([word('TH', 150, 260), word('5M', 20, 260), word('6H', 280, 260), word('24H', 410, 260)], SPEC.rowAnchor)).toBe(true); // `1H` misread
+  });
+
+  it('row rule: one misread row label loses only its own value; two labels alone (a timeframe selector) never bind', () => {
+    const oneGone = ocr(screen().words.map((w) => (w.text === '1H' && w.box.y0 === 260 ? word('TH', w.box.x0, w.box.y0) : w)));
+    const x = parser.parse(oneGone, pass2Of(oneGone));
+    expect(x.change_h1.status).not.toBe('read');
+    expect(x.change_m5).toMatchObject({ status: 'read', value: 1.25 });
+    expect(x.change_h6).toMatchObject({ status: 'read', value: 12 });
+    expect(x.change_h24).toMatchObject({ status: 'read', value: 150 });
+    // only the selector's `5M` and `1H` remain: no change binds
+    const twoLeft = ocr(screen().words.filter((w) => !(w.box.y0 === 260)));
+    const y = parser.parse(twoLeft, pass2Of(twoLeft));
+    for (const k of ['change_m5', 'change_h1', 'change_h6', 'change_h24'] as const) expect(y[k].status, k).not.toBe('read');
+  });
+
+  it('decimals by magnitude: a thousands comma read as a point (`1.023%`) is unreadable; printed forms read', () => {
+    const spec = { ...SPEC, fields: { ...SPEC.fields, change_h24: { ...SPEC.fields.change_h24!, options: { grouping: true }, decimals: [[100, [0]], [0, [2]]] as const } } };
+    const p = makeParser(spec);
+    const h24 = (t: string) => {
+      const r = ocr(screen().words.map((w) => (w.text === '+150%' ? word(t, 410, 290) : w)));
+      return p.parse(r, pass2Of(r)).change_h24;
+    };
+    expect(h24('+1,023%')).toMatchObject({ status: 'read', value: 1023 });
+    expect(h24('+150%')).toMatchObject({ status: 'read', value: 150 });
+    expect(h24('+25.80%')).toMatchObject({ status: 'read', value: 25.8 });
+    expect(h24('+1.023%').status).toBe('unreadable'); // 3 places: never printed
+    expect(h24('+102.3%').status).toBe('unreadable'); // over 100 with a decimal
+    expect(h24('+25.8%').status).toBe('unreadable'); // under 100 with 1 place
+  });
+
+  it('validation: rowAnchor needs 3+ distinct one-word labels; center only for below, > 0', () => {
+    expect(() => validateSpec({ ...SPEC, rowAnchor: ['5M', '1H'] })).toThrow(/rowAnchor/);
+    expect(() => validateSpec({ ...SPEC, rowAnchor: ['5M', '5M', '1H'] })).toThrow(/rowAnchor/);
+    expect(() => validateSpec({ ...SPEC, rowAnchor: ['5M 1H', '6H', '24H'] })).toThrow(/rowAnchor/);
+    const f = SPEC.fields;
+    expect(() => validateSpec({ ...SPEC, fields: { ...f, change_m5: { ...f.change_m5!, center: 0 } } })).toThrow(/center/);
+    expect(() => validateSpec({ ...SPEC, fields: { ...f, change_m5: { ...f.change_m5!, placement: 'right', center: 0.2 } } })).toThrow(/center/);
+  });
+
+  // A source that omits `+` and centres values under labels: a dropped leading minus must not read as a gain.
+  const centred = makeParser({ ...SPEC, fields: { ...SPEC.fields, change_m5: { ...SPEC.fields.change_m5!, center: 0.2, options: { plusOmitted: true } } } });
+  const m5Screen = (m5: ReturnType<typeof word>) => ocr(screen().words.map((w) => (w.text === '+1.25%' ? m5 : w)));
+  const read = (r: OcrResult) => centred.parse(r, pass2Of(r)).change_m5;
+  // label `5M` spans x 20-40 (centre 30); `-1.25%` (6 chars, 10 px each) centred under it starts at 0.
+  it('center: a value centred under its label reads; the same value with its minus dropped is off centre, unreadable', () => {
+    expect(read(m5Screen(word('-1.25%', 0, 290)))).toMatchObject({ status: 'read', value: -1.25 });
+    expect(read(m5Screen(word('1.25%', 5, 290)))).toMatchObject({ status: 'read', value: 1.25 }); // centred (5-55), unsigned: a gain
+    // `-1.25%` printed at x 0-60, OCR reports only `1.25%` at x 10-60: centre 35, off by 5 > 0.2 x 20
+    expect(read(m5Screen(word('1.25%', 10, 290))).status).toBe('unreadable');
+  });
+
+  it('pass 2 reads the value at pass 1\'s place: it needs no labels of its own; two groups there, or none, give no second reading', () => {
+    const r = screen();
+    const noLabels = ocr(pass2Of(r).words.filter((w) => !['5M', '1H', '6H', '24H', 'PRICE', 'USD', 'MKT', 'CAP'].includes(w.text)));
+    const x = parser.parse(r, noLabels);
+    expect(x.change_h1).toMatchObject({ status: 'read', value: -3.1, pass_agreement: 'agree' });
+    expect(x.price_usd.status).toBe('read');
+    // `-3.1%` at x 150-200, y 290: pass 2 shows two groups over it (`-3.` and `1%`, 40 px apart), or nothing there
+    const split = ocr([...noLabels.words.filter((w) => w.text !== '-3.1%'), word('-3.', 150, 290), word('1%', 175, 290)]);
+    expect(parser.parse(r, split).change_h1).toMatchObject({ status: 'unreadable', pass_agreement: 'pass2_unreadable' });
+    const gone = ocr(noLabels.words.filter((w) => w.text !== '-3.1%'));
+    expect(parser.parse(r, gone).change_h1).toMatchObject({ status: 'unreadable', pass_agreement: 'pass2_unreadable' });
+  });
+
+  it('pass 2 at pass 1\'s place: two same-text groups there, a touching neighbour, a nearby clock, or a mere sliver of overlap give no second reading', () => {
+    const r = screen();
+    const base = ocr(pass2Of(r).words.filter((w) => w.text !== '-3.1%'));
+    const h1 = (extra: ReturnType<typeof word>[]) => parser.parse(r, ocr([...base.words, ...extra])).change_h1;
+    expect(h1([word('-3.1%', 151, 291)])).toMatchObject({ status: 'read', value: -3.1 }); // control
+    expect(h1([word('-3.1%', 151, 291), word('-3.1%', 155, 293)]).status).toBe('unreadable'); // two there
+    expect(h1([word('-3.1%', 151, 291), word('77', 203, 291)]).status).toBe('unreadable'); // not isolated
+    expect(h1([word('-3.1%', 151, 291), word('12:30', 260, 291)]).status).toBe('unreadable'); // clock on the line
+    expect(h1([word('-3.1%', 190, 291)]).status).toBe('unreadable'); // overlaps 11 of 50 px
+  });
+
+  it('a digit too wide for one glyph (two merged into one box) is unreadable: tesseract read `$113K` as `$13K` (Q43)', () => {
+    const real = (spec: Array<[string, number]>) => {
+      let x = 0;
+      return spec.map(([t, w]) => {
+        const sym = { text: t, box: { x0: x, y0: 0, x1: x + w, y1: 37 } };
+        x += w + 4;
+        return sym;
+      });
+    };
+    // widths measured on the DexScreener screenshot
+    expect(symbolText(real([['$', 22], ['1', 10], ['.', 8], ['9', 22], ['M', 32]]))).toBe('$1.9M');
+    expect(symbolText(real([['$', 22], ['1', 25], ['3', 21], ['K', 24]]))).toBeNull();
+    expect(symbolText(real([['$', 22], ['1', 25], ['M', 24]]))).toBeNull(); // no other digit: 25 > 0.6 x 37
+    expect(symbolText(real([['$', 22], ['1', 10], ['M', 24]]))).toBe('$1M');
+    expect(symbolText(real([['$', 22], ['0', 23], ['.', 8], ['0', 45], ['5', 22]]))).toBeNull(); // `00` in one box
+  });
+
+  it('edges: ink beyond the first or last character (a dropped minus inside the word box) is unreadable', () => {
+    const w = word('-1.25%', 0, 290);
+    const dropped = { ...w, text: '1.25%', symbols: w.symbols.slice(1) }; // box still covers the minus
+    expect(groupWords([dropped])[0]!.text).toBeNull();
+    const lastDropped = { ...w, text: '-1.25', symbols: w.symbols.slice(0, -1) };
+    expect(groupWords([lastDropped])[0]!.text).toBeNull();
+    expect(groupWords([w])[0]!.text).toBe('-1.25%');
+    expect(read(m5Screen(dropped)).status).toBe('unreadable');
+  });
+});

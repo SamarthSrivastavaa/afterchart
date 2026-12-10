@@ -51,9 +51,14 @@ const parse = (r: OcrResult) => {
 };
 
 describe('GMGN spec (T03 survey geometry)', () => {
-  it('detects the page by both anchors', () => {
+  it('detects the page by its labels and change row, never the logo (Q43)', () => {
+    const without = (t: string) => ocr(gmgnScreen().words.filter((w) => w.text !== t));
     expect(parser.detect(gmgnScreen())).toBe(true);
-    expect(parser.detect(ocr(gmgnScreen().words.filter((w) => w.text !== 'GMGN.AI')))).toBe(false);
+    expect(parser.detect(without('GMGN.AI'))).toBe(true); // tesseract does not read the logo
+    expect(parser.detect(without('Price/MC'))).toBe(false);
+    expect(parser.detect(without('Total'))).toBe(false);
+    expect(parser.detect(without('24h'))).toBe(true); // 3 of 4 row labels still make the row
+    expect(parser.detect(ocr(gmgnScreen().words.filter((w) => !(w.text === '24h' || w.text === '6h'))))).toBe(false); // the selector's 5m 1h never do
   });
 
   it('reads the subscript price (total zeros) and the four change chips', () => {

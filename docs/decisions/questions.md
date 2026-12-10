@@ -295,3 +295,70 @@ The builder agreed (Dec 10): the TradingView footer clock (Q39) is not used. To 
 
 README states the limitation.
 
+
+## Q42 (T08) tesseract.js: the whitelist only vetoes; symbols, holes and anchors
+
+Cloud Vision was replaced by tesseract.js (decisions log, Dec 10). After the review (same day) these readings hold:
+
+- **The whitelist never supplies a reading.** Pass 2 reads the 3× header crop unrestricted. Its text is the reading used. Each number-shaped word is then checked against the crop read with the numeric whitelist, as a whole page and, if that does not confirm it, as a single word in its own box. A word is kept only when the whitelisted reading there is exactly one word with the same text; otherwise it is vetoed (no symbols, so unreadable). The first design let the whitelisted reading replace the word. The review showed why that was unsafe: when pass 1 misreads a subscript or a letter as a digit, the whitelist pushes pass 2 onto the same digit and the two passes agree on a wrong value. The veto removes that path.
+- **Number-shaped:** only whitelist characters (`0-9 . , % + - − $ K M B`), with a digit and a number mark. Labels (`5m`, `24h`) and address fragments (`7xKq...3fPa`) have other letters and are never vetoed. A misreading with a stray letter (`$0.0s224`) is not number-shaped, but it does not parse either.
+- **Per word, not per field:** OCR runs before any field is known. Field formats stay in the parser options.
+- **Bounded time:** one whitelisted page call per pass 2, and at most 16 single-word re-reads (`MAX_REREADS`); further unconfirmed numbers are vetoed. A queued call whose check has expired is skipped. A call over 45 s is abandoned and its worker replaced.
+- **No character silently lost:** a word keeps tesseract's text. Its symbols are kept only when every symbol has a box and together they spell the word, else the word has no symbols and a number in it is unreadable. Before, `$12` with a box-less `1` became `$2`.
+- **Hole rule (Q40) with tesseract boxes:** tesseract's ink boxes are tighter than Vision's cells, so `1` and `.` sit farther from their neighbours. The review measured about 0.36 digit heights in Arial, so many numbers are refused (null, safe). On the survey screenshots (DexScreener, GMGN), every printed change, price and market cap the spec binds passed the rule. HOLE stays 0.25 until recorded fixtures show the recall cost; it is never loosened past a dropped subscript.
+- **Words are never joined:** tesseract gives no `none` breaks, so a number split at a space is two groups. Close groups fail `isolated()`; DexScreener's centring rule refuses a half bound under a label (Q43).
+- **Second review (same day):**
+  - **A digit too wide for one glyph is unreadable.** On the DexScreener survey screenshot, tesseract read `$113K` as `$13K`, with one `1` box over both `1`s (25 px against about 10 px for a real `1`). No hole and no edge ink, and centred, so only pass 2 disagreed. Now a `1` wider than the median of the other digits, or another digit wider than 1.4× that median, makes the number unreadable. With no other digit, a `1` over 0.6 digit heights is.
+  - **Pixels that are not fully opaque:** the image is refused, because what they show depends on the background. Phone screenshots are RGB.
+  - **OCR reads at most 10 MP** (T07 memory: 380 MB peak at 10 MP fits 512 MB); larger answers 413. A pass-2 crop over it is `crop_unavailable` (null fields).
+  - **Engine failures:** any failed call retires the worker, not only a timeout. A late failure of an old worker never clears a newer one. A worker-thread `error` is listened to. Each call is limited to the check's remaining time as well as 45 s.
+  - **Number-shaped** also covers the other dashes `parsePrinted` reads as a minus (`– ‐ ‑ ﹣ －`).
+- **Engine and model in the bundle:** not recorded there. The method tag fixes the commit, and the commit fixes `tesseract.js` 7.0.0 and the model hash (checked at startup).
+- **Anchors:** see Q43.
+
+## Q43 (T03, T09) Detection by layout; centring; pass 2 at pass 1's place; changes without a level
+
+- **Detection (builder, Dec 10: "don't rely on logo text"):** a source is detected when every anchor label is in pass 1 and its change-label row (`rowAnchor`, 3+ one-word labels) is on one line, left to right. Anchors are labels tesseract reads exactly, never a logo. DexScreener: `PRICE USD`, `MKT CAP`, `TXNS` + `5M 1H 6H 24H`. GMGN, provisional (one screenshot, skipped for now): `Total Tax`, `Price/MC` + `5m 1h 6h 24h`. GeckoTerminal shows the same capital row, but none of DexScreener's labels.
+- **A source that omits `+`:** a minus OCR drops in both passes would read as a gain. Two guards:
+  - `center` (below placement): the value's centre must be within the measured tolerance of its label's centre, and a dropped minus shifts it by half its width;
+  - edges: a number with ink inside its word box beyond its first or last character is unreadable.
+- **Pass 2 reads the value at pass 1's place:** it no longer looks for the labels again. On the DexScreener screenshot tesseract missed the `6H` label in the 3× crop, so the row rule failed and all four changes were lost, although the values were read identically. The second reading is the one pass-2 group overlapping pass 1's value (half the smaller box), isolated and away from a clock; two groups there, or none, give no second reading (null).
+- **Changes without a level (builder's question, Dec 10):** the engine finds the true window from the four changes alone, with all four checked. But the pool's first minutes have no earlier candle, so no change is checked there, and B6 keeps unchecked minutes ("missing data is never evidence"). They become a second moment: SEVERAL, never DATED, for any pool whose creation is in the searched record. With a level, those minutes are ruled out. Test: `check.test.ts`, "the four % changes alone". Not changed: dropping those minutes would date wrongly a screenshot really taken in a pool's first minutes. Options for the builder:
+  - keep it (sound; changes-only checks give SEVERAL);
+  - read the app's own rule for young pools from captures and check it;
+  - treat those minutes like any other "unknown" minutes (CAN'T DATE `incomplete_record` instead of SEVERAL).
+
+  This is why source #1 is DexScreener (labelled price) and not GeckoTerminal (unlabelled price).
+- **Builder's decision (Dec 10):** keep the engine conservative (unchanged). One candidate rule is to be tested on dev data only, and not built until real captures show it:
+  - **Hypothesis:** in a pool's first minutes the app prints the same since-launch change for every horizon longer than the pool's age.
+  - **The rule it would allow:** if two printed horizons k₁ < k₂ have intervals that do not overlap, the moment is not within the pool's first k₁ minutes, so those minutes are excluded. For example, `5m` ≠ `1h` excludes exactly the first 5 minutes that make changes-only checks SEVERAL.
+  - **Test (dev set only), for each DexScreener dev capture whose pool was younger than 24 h at T\*:**
+    - compute, from CoinGecko minute candles, the since-launch change (the price at T\* against the first candle's open) and each horizon's own change;
+    - record which one each printed horizon longer than the pool's age matches, within the printed interval.
+  - **The rule is proposed only if:**
+    - every such horizon matches the since-launch change;
+    - none matches a different reference;
+    - at least one capture is younger than 1 h.
+
+    Otherwise it is recorded here as not shown.
+  - **Findings:** [PENDING: pool ages and candles from CoinGecko for the 11 dev captures of Dec 10 (session S1, 19:55–19:59 IST). The screens alone cannot show a pool's age; every capture prints different 6h and 24h values, so none was under 6 h old if the hypothesis holds].
+- **Dev captures, Dec 10 (11 DexScreener `Info`-tab captures, 9 pools; `benchmark/dev/manifest.csv`):**
+  - **Detection:** tesseract misreads small grey labels (`1H` as `TH` or `H`, `5M` as `SY` or not at all; `MKT CAP` missed on 3 of 9). So:
+    - detection needs `PRICE USD` and `TXNS` (read on every capture) plus 3 or more of the row's labels in order on one line (`ROW_MIN`);
+    - a row label binds when 2 or more other labels of its row share its line. A misread label then loses only its own value, and a timeframe selector (2 labels) never binds.
+  - **Decimals:** DexScreener prints 0 places from 100% up (`319%`, `1,023%`) and 2 below (`2.53%`, `0.07%`). The changes allow thousands commas, and any other decimal count is unreadable (`decimals`), so `1,023%` misread as `1.023%` is refused.
+  - **Result, production two-pass OCR + the DexScreener spec, against hand labels:** all 11 detected.
+
+    | Field | Correct | Null | Wrong |
+    | --- | --- | --- | --- |
+    | Price | 11 | 0 | 0 |
+    | Market cap | 8 | 3 | 0 |
+    | 5m | 8 | 3 | 0 |
+    | 1h | 6 | 5 | 0 |
+    | 6h | 11 | 0 | 0 |
+    | 24h | 11 | 0 | 0 |
+
+    **Wrong values: 0.** Each capture has at least 3 constraints (price, 6h, 24h).
+  - **Ticker: not on screen in 10 of 11.** The token's banner pushes the `TICKER / QUOTE` line above the visible area; only the name shows (`HOLD Act`, `Quantum Pepe`). In the one capture that shows it, the copy icon and the icons after the quote make the pair rule refuse it. Without a ticker the pool search cannot run (`no_ticker`). This blocks DexScreener; options are in the decisions log.
+  - **Subscript convention (Q15):** DexScreener's quote-price box prints `0.0₅8559 SOL` beside `$0.0005158`, and `0.0₅3847 SOL` beside `$0.0002318`. Both give SOL ≈ $60.3 under `total` (every zero after the point), the same as the plain `$0.001999` / `0.00003314 SOL` of the survey. So DexScreener's subscript counts every zero. The USD price box printed plain decimals on all 11.
+  - **Quote tokens:** 3 of the 11 pools quote WBTC, not SOL.

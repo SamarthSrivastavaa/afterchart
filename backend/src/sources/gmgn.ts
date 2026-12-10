@@ -20,9 +20,9 @@
  *
  * PLACEHOLDER(T09): not registered in `SPECS` until recorded OCR fixtures of GMGN dev
  * captures pass the fixture check (zero wrong values). Open points for those fixtures:
- * whether Vision splits the toolbar's `Price/MC` into a second `Price` word (that would
+ * whether OCR splits the toolbar's `Price/MC` into a second `Price` word (that would
  * make the price ambiguous, so unreadable), whether both anchors appear on every page, and
- * whether Vision drops the subscript digit (a hole: unreadable, Q40).
+ * whether OCR drops the subscript digit (a hole: unreadable, Q40).
  */
 import type { SourceSpec } from './parser.ts';
 
@@ -30,7 +30,9 @@ const change = (label: string) => ({ label, placement: 'right' as const, maxGap:
 
 export const GMGN: SourceSpec = {
   id: 'gmgn',
-  anchors: ['Total Tax', 'GMGN.AI'],
+  // Q43: never the logo (tesseract does not read the pixel-font `GMGN.AI`); provisional, from one screenshot.
+  anchors: ['Total Tax', 'Price/MC'],
+  rowAnchor: ['5m', '1h', '6h', '24h'],
   fields: {
     price_usd: { label: 'Price', placement: 'right', maxGap: 1.5, options: { dollar: 'required', suffix: 'forbidden', subscript: 'total' } },
     change_m5: change('5m'),

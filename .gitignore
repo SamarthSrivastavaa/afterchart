@@ -22,3 +22,9 @@ benchmark/ground_truth/
 *keypair*.json
 # Dev runner outputs (benchmark/results/dev/<timestamp>/)
 benchmark/results/dev/
+
+# Release builds (scripts/release/build-release.ps1)
+/dist/
+*.apk
+*.aab
+*.idsig

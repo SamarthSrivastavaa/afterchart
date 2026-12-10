@@ -1,6 +1,6 @@
 # Actions for you
 
-Updated Dec 9, 2026. Sorted by how much work each item unblocks; deadlines in IST. Each item: task, what to do, how, where the output goes, what it unblocks. "The decisions log" means `docs/decisions/<date>.md` for the day you do it.
+Updated Dec 10, 2026. Sorted by how much work each item unblocks; deadlines in IST. Each item: task, what to do, how, where the output goes, what it unblocks. "The decisions log" means `docs/decisions/<date>.md` for the day you do it.
 
 The dev/test split is now (builder's decision, Dec 9): **dev = fresh captures before Dec 10, 12:00 IST; test = Dec 10, 12:00 IST until Dec 12, 09:00 IST, plus older gallery screenshots.** No capture session may span 12:00 on Dec 10. **Items 1 and 2 are both phone work with a hard deadline: do them today, together, whatever the order below.**
 
@@ -52,10 +52,11 @@ The dev/test split is now (builder's decision, Dec 9): **dev = fresh captures be
 - Run: `$env:COINGECKO_API_KEY = $env:CG; npx tsx scripts/mini-match/run.ts` (add `--subscript additional` or `--subscript total` if the source prints subscript zeros, per `docs/sources.md`; `--plus-omitted` if it omits `+`).
 - Paste the whole output into the decisions log. Pass = "2 of 3" or better on the last line. On a miss, the per-horizon lines show printed versus computed values: note whether the printed % matches the rolling range or only the close-to-close value.
 
-## 5. T06 app skeleton (blocks the device build, T26 G3, T31/T32 G4)
+## 5. T06 app skeleton and merge (blocks the device build, T26 G3, T31/T32 G4)
 
-- In the repo root: `npx solana-mobile@latest create`, choose `expo-kit-wallet`, name the project `app`.
-- App screens are not written yet (STATUS T22–T25). Until `app/` exists they will be written in `app-src/` against the template's structure, with a merge checklist.
+- In the repo root: `npx solana-mobile@latest create`, choose `expo-kit-wallet`, name the project `app`. Build the development client on the Seeker and run the template's devnet memo flow once (T06). Record the Expo SDK version in the decisions log.
+- The app's screens and logic are written and tested in `app-src/` (STATUS T22–T25, T31). Once `app/` exists, tell me and I will merge them following `app-src/MERGE.md` (copy steps, `npx expo install expo-sharing expo-image-picker expo-asset`, the `expo-sharing` plugin in `app.json`, and wiring the wallet port to the template's MWA code). The device checks at the end of MERGE.md are yours.
+- Unblocks: T26 (G3), T31 device test, T32 (G4), T38, T43.
 
 ## 6. T07 deploy (blocks T16 latency, T20 p95, T34 monitor, T38, receipts on the device). Only after item 1's push.
 
@@ -80,6 +81,26 @@ Use a backend with an **empty database** (a cached result from an older method m
 - Calibration: `$env:COINGECKO_API_KEY = $env:CG; npx tsx scripts/calibrate/run.ts --run benchmark/results/dev/<timestamp>`. Read the table and any "Not ready to write" lines, then add `--write`. It updates `backend/config/method.json` (tolerances only) and `docs/method.md`. Commit both and paste the run folder name into the decisions log. A "large" flag means a parser problem or a horizon to drop for that source: tell me which and I will change the spec.
 - Restart the backend with another empty database (the method version changed), then the dry run: `npx tsx benchmark/runner/run.ts --set dev --api http://localhost:8787 --first 20 --dryrun`. It writes `benchmark/results/dryrun-<date>.csv` and `.md` with the gate lines. Commit them. The T17 decision (G1 part 2, G2) is yours, in the decisions log.
 - Unblocks: T14 table, T16, T17 gates, T37.
+
+## 10. T25 samples (after item 6 and real checks; before T38)
+
+- Pick three real results from dev captures: one DATED, one SEVERAL MOMENTS or CAN'T DATE, and one more (as `app-src/assets/samples/README.md` says). Each must be a check stored on the deployed backend (not `data_timeout` or `data_unavailable`).
+- For each: save `GET <API>/v1/checks/<id>` to `app-src/assets/samples/<name>.json` (or `app/assets/samples/` after the merge) and copy its screenshot next to it. Steps and file names are in `app-src/assets/samples/README.md`. Check the screenshot shows nothing private.
+- On Render, set `SAMPLE_CHECK_IDS=<id1>,<id2>,<id3>` (display order) and redeploy. `GET <API>/v1/samples` then lists them.
+- **Decision needed (Q34):** "Run again live" on a sample returns the backend's cached result, because results are cached by image (B4). Choose one and write it in the decisions log: reword the E item to "runs the sample's screenshot through the live service", or approve a backend change that re-computes NOW and AFTER for cached results.
+- Unblocks: T25 acceptance (samples open in airplane mode), T38.
+
+## 11. T43 release keystore (any time before T43; builder only)
+
+- Create the keystore **outside the repo**, for example in `C:\Users\<you>\afterchart-keys\` (not under OneDrive if it syncs to a shared folder):
+  ```powershell
+  New-Item -ItemType Directory -Force "$HOME\afterchart-keys" | Out-Null
+  keytool -genkeypair -v -keystore "$HOME\afterchart-keys\afterchart-release.jks" -alias afterchart -keyalg RSA -keysize 4096 -validity 10000
+  keytool -list -v -keystore "$HOME\afterchart-keys\afterchart-release.jks" -alias afterchart
+  ```
+  Back it up to a second offline place. Losing it means the dApp Store can never receive an update for this app. Paste the certificate's SHA-256 (not the passwords) into the decisions log.
+- Release build (T43, after the merge and G3): set `AFTERCHART_KEYSTORE`, `AFTERCHART_KEY_ALIAS` and `AFTERCHART_CERT_SHA256` (the digest above), set `expo.version` and `expo.android.versionCode` in `app/app.json`, then `.\scripts\release\build-release.ps1 -Version 1.0.0`. It writes `dist\afterchart-v1.0.0.apk`, `.apk.sha256` and `.certs.txt`. Upload the APK and the `.sha256` file to the GitHub release.
+- Unblocks: T43, T44 (G7), the README and store values (T48).
 
 ## Later
 

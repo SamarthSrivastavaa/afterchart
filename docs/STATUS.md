@@ -1,10 +1,10 @@
 # Task status
 
-Updated Dec 9, 2026. Commit hashes are those after the Dec 9 history rewrite (PLAN.md removed from history).
+Updated Dec 10, 2026. Commit hashes are those after the Dec 9 history rewrite (PLAN.md removed from history).
 
 Statuses: **done** (acceptance met, committed), **done-with-placeholder** (code complete and committed; a real input is still missing, marked `PLACEHOLDER(T##)` in code or PENDING in docs), **blocked-on-me** (needs the builder), **not started**.
 
-Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md` and `2026-12-09.md`; readings in `docs/decisions/questions.md` (Q1–Q29). Suite at `e672acd`: 13 test files, 262 tests, green.
+Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q34). Suite at `db9a176`: 24 test files, 402 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
 
 | Task | Status | Evidence | What remains |
 | --- | --- | --- | --- |
@@ -16,26 +16,29 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T06 | blocked-on-me | — | `npx solana-mobile@latest create` (interactive) |
 | T07 | done-with-placeholder | `b6f7ff0`, `e051ffc`, `8a13fb1` | Render deploy and `/health`, `/health/deep` outputs |
 | T08 | done-with-placeholder | `ff8f165`, `8cd2c63`, `e672acd` (sharp for JPEG/WebP) | Credentials; OCR for every dev capture, 10 fields spot-checked |
-| T09 | done-with-placeholder | `344c4e7` (interval rules), parser framework (this commit) | Framework, fixture check and recording done; `SPECS` is empty (`PLACEHOLDER(T09)` in `backend/src/sources/index.ts`): each source's spec needs the T03 survey and labelled dev fixtures (T08) |
+| T09 | done-with-placeholder | `344c4e7` (interval rules), `f9e4cde` (parser framework) | Framework, fixture check and recording done; `SPECS` is empty (`PLACEHOLDER(T09)` in `backend/src/sources/index.ts`): each source's spec needs the T03 survey and labelled dev fixtures (T08) |
 | T10 | done-with-placeholder | `f82d393` | Acceptance on dev captures with a visible fragment |
 | T11 | done | `929f902` | — |
 | T12 | done-with-placeholder | `a508043`, `76e7f62` | A dev run on real captures ("at least one correct DATED") needs T09 and captures |
 | T13 | blocked-on-me | — | 20 dev captures, before Dec 10 12:00 IST (the new dev cutoff) |
-| T14 | done-with-placeholder | calibration tool (this commit) | Tool done (`scripts/calibrate/run.ts`); the calibration table needs a fresh dev run on real captures (T03, T04, T09 specs, T07 or a local backend) |
+| T14 | done-with-placeholder | `772ec92` (calibration tool) | Tool done (`scripts/calibrate/run.ts`); the calibration table needs a fresh dev run on real captures (T03, T04, T09 specs, T07 or a local backend) |
 | T15 | blocked-on-me | — | Needs T03 to find a second source |
-| T16 | blocked-on-me | dry-run tooling (this commit) | Tooling done (`--first 20 --dryrun`); the dry run needs dev captures, source specs, the T14 calibration and an empty-database backend (ACTIONS item 9) |
+| T16 | blocked-on-me | `1d9702f` (dry-run tooling) | Tooling done (`--first 20 --dryrun`); the dry run needs dev captures, source specs, the T14 calibration and an empty-database backend (ACTIONS item 9) |
 | T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 |
 | T18 | done | `125e983`, `1be6c87` | — |
-| T19 | done | `d65534a`, `4e7cd97`, pipeline integration test | — |
+| T19 | done | `d65534a`, `4e7cd97`, `f9621c9` (pipeline integration test) | — |
 | T20 | done-with-placeholder | `3131be4` (`799d6c8` fixed a test it left failing) | Median and p95 latency on dev captures; verify the client-IP hop count on Render |
 | T21 | blocked-on-me | — | Test capture session 1 |
-| T22–T25 | not started | — | App code (no `app/` yet; T06 first) |
+| T22 | done-with-placeholder | `db9a176` (`app-src/app/handle-share.tsx`, gallery in `index.tsx`) | Merge into `app/` after T06 (`app-src/MERGE.md`); share from Telegram and Photos on the Seeker |
+| T23 | done-with-placeholder | `db9a176` (`app-src/src/logic/result.ts`, `headline.ts`, `ResultView.tsx`) | Merge; render on the device; `API_BASE_URL` is `PLACEHOLDER(T07)` |
+| T24 | done-with-placeholder | `e9a921f` (fingerprint in the bundle), `db9a176` (`howWeKnow.ts`, `HowWeKnow.tsx`) | Merge; check on the device |
+| T25 | done-with-placeholder | `17df8fe` (`GET /v1/samples`), `db9a176` (samples, error states) | Three sample results and screenshots (`app-src/assets/samples/README.md`, `PLACEHOLDER(T25)`), `SAMPLE_CHECK_IDS` on Render; "Run again live" vs the cache needs your decision (Q34) |
 | T26 | blocked-on-me | — | Gate G3 on the Seeker |
 | T27 | blocked-on-me | — | PnL gate; only if G3 passes before Dec 11 19:00 |
 | T28 | blocked-on-me | — | Test capture session 2 and gallery screenshots |
 | T29 | blocked-on-me | — | Final test captures, hashes, PROTOCOL v1 push |
 | T30 | done-with-placeholder | `e78ccd4` (RFC 8032 vectors pass) | A real devnet memo transaction end to end (G4) |
-| T31 | not started | — | App receipt flow |
+| T31 | done-with-placeholder | `db9a176` (`app-src/src/logic/receipt.ts`, `useReceipt.ts`, `receipt/[hash].tsx`) | The wallet port is `PLACEHOLDER(T31)` until the template's MWA code is merged (`app-src/src/receipt/wallet.ts`) |
 | T32 | blocked-on-me | — | Real devnet receipt from the Seeker (gate G4) |
 | T33 | done-with-placeholder | `57c274c` | Run from a fresh clone on another machine against the G4 receipt |
 | T34 | done-with-placeholder | `8d7c6c7`; schedule every 30 min (builder, Dec 9) | Push, set `AFTERCHART_API`, a green monitor run, the load test with p95 recorded, auto-deploy off at the freeze |
@@ -43,16 +46,16 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T36 | — | — | Buffer |
 | T37 | blocked-on-me | — | Fixes on dev captures need the dry run |
 | T38 | blocked-on-me | — | Judge-path pre-check on the Seeker |
-| T39 | not started | — | README skeleton |
+| T39 | done-with-placeholder | README draft (this commit) | Fills in from T38; every [bracket] is a real value still to come |
 | T40 | blocked-on-me | — | Deploy, tag, addendum push |
 | T41 | blocked-on-me | — | Frozen benchmark run (yours only) |
 | T42 | blocked-on-me | — | Publish results |
-| T43 | blocked-on-me | — | Release keystore and APK |
+| T43 | blocked-on-me | release scripts (this commit) | Your keystore (ACTIONS item 11), the merge and G3, then `build-release.ps1` |
 | T44 | blocked-on-me | — | Cold install (gate G7) |
 | T45 | blocked-on-me | — | Device performance |
 | T46 | blocked-on-me | — | Video capture |
 | T47 | blocked-on-me | — | Video edit and upload |
-| T48 | not started | — | README final, store assets |
+| T48 | blocked-on-me | drafts in `README.md`, `docs/store/README.md` (this commit) | Real values, icon, screenshots from the Seeker |
 | T49 | blocked-on-me | — | Final verification |
 | T50 | blocked-on-me | — | Submission |
 | T51 | blocked-on-me | — | Buffer and monitoring |

@@ -230,11 +230,19 @@ export function tesseractRecognizer(
       const run = async () => {
         if (o.expired?.()) throw new DeadlineExceededError();
         const job = (async () => {
-          const w = await getWorker();
+          const wp = getWorker();
+          // A worker replaced (time limit) while this job waited is terminated: calling into it
+          // throws inside tesseract.js where no caller can catch it. Fail here instead.
+          const live = () => {
+            if (worker !== wp) throw new Error('OCR worker replaced');
+          };
+          const w = await wp;
+          live();
           await w.setParameters({
             tessedit_char_whitelist: o.whitelist ?? '',
             tessedit_pageseg_mode: o.singleWord ? Tesseract.PSM.SINGLE_WORD : Tesseract.PSM.AUTO,
           });
+          live();
           const r = o.rectangle;
           const options = r ? { rectangle: { left: r.x0, top: r.y0, width: r.x1 - r.x0, height: r.y1 - r.y0 } } : {};
           return (await w.recognize(Buffer.from(png), options, { blocks: true, text: false })).data;

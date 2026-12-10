@@ -231,3 +231,13 @@ T24: "A judge can see each printed interval beside its data range". B8 lists the
 - **Receipts are offered only for stored results.** Results the server does not store (`data_timeout`, `data_unavailable`) cannot get a receipt, since `POST /v1/receipts` needs the stored check.
 - **Times.** Window texts carry the year. The local time beside each window uses the phone's offset at the window's own date (daylight saving then), and every time is labelled with its offset.
 - **`expo-asset`** (MERGE.md) ships with every Expo SDK app; installing it with `npx expo install` pins the SDK's version. It is not a new third-party dependency, so it is not added to B2.
+
+## Q35 (T35) The transform set
+
+T35: "Telegram-compressed (send to Saved Messages, save), crop with the header partly removed, 50% resize", each linked to its original's hash. Readings:
+
+- **Tool, not data.** `scripts/transforms/run.ts` makes the set; the builder runs it on the private originals (I never do). Resize and crop are written as PNG so the named operation is the only change; Telegram copies are the builder's own and are copied byte for byte.
+- **Telegram linking.** Each copy is renamed to its original's file-name stem. File names are used only to link copies in this offline tool; the app and backend never see them. A copy identical to an original (sent as a file, not a photo) is refused, as is one whose aspect ratio or 32×32 thumbnail does not match its original.
+- **Crop.** One fraction for all originals, at most 0.15 of the height, chosen by the builder from the T03 survey screenshots so the cut runs through the header. The 0.15 cap is a guard against removing the whole header, not a measured value. If the sources' headers differ too much for one fraction, tell me and I will add a per-source fraction (the tool would then need each original's source, which lives in the manifest).
+- **Placement.** Originals and Telegram copies outside the repo (or under `benchmark/dev/` for a trial); the output always outside the repo and never nested with the inputs, because the runner scans folders recursively.
+- **No dev rehearsal of `--transforms`.** The runner accepts `--transforms` on the dev set only inside `benchmark/dev/`, which it also scans as dev originals; the tool writes outside the repo. So the transform scoring path is covered by the scorer's unit tests (`score.test.ts`), not by a dev rehearsal. A Telegram copy must look more like its own original than any other (×1.5), since screenshots of one source look alike.

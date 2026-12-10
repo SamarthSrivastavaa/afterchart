@@ -102,6 +102,21 @@ Use a backend with an **empty database** (a cached result from an older method m
 - Release build (T43, after the merge and G3): set `AFTERCHART_KEYSTORE`, `AFTERCHART_KEY_ALIAS` and `AFTERCHART_CERT_SHA256` (the digest above), set `expo.version` and `expo.android.versionCode` in `app/app.json`, then `.\scripts\release\build-release.ps1 -Version 1.0.0`. It writes `dist\afterchart-v1.0.0.apk`, `.apk.sha256` and `.certs.txt`. Upload the APK and the `.sha256` file to the GitHub release.
 - Unblocks: T43, T44 (G7), the README and store values (T48).
 
+## 12. T29 commitment and T35 transforms (Dec 12; builder only, test material outside the repo)
+
+- T29 (by 10:00 IST): hash every test original and the manifest from the private folder, then commit only the hashes. In PowerShell:
+  ```powershell
+  Get-ChildItem $HOME\afterchart-private\test\originals -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii benchmark\test_hashes.txt
+  "$((Get-FileHash -Algorithm SHA256 $HOME\afterchart-private\test\manifest.csv).Hash.ToLower())  manifest.csv" | Set-Content -Encoding ascii benchmark\manifest_hash.txt
+  ```
+  Then PROTOCOL v1 per T29, commit and push.
+- T35 (19:00–20:30): send each test original to Telegram Saved Messages **as a photo**, save it back, and rename it to the original's file-name stem, in a folder such as `$HOME\afterchart-private\telegram`. Pick the crop fraction from the T03 survey screenshots so the cut runs through the header (at most 0.15). Then:
+  ```powershell
+  npx tsx scripts/transforms/run.ts --originals $HOME\afterchart-private\test\originals --out $HOME\afterchart-private\transforms --resize50 --crop-top <fraction> --telegram $HOME\afterchart-private\telegram
+  ```
+  Paste the output, the fraction and `Get-FileHash $HOME\afterchart-private\transforms\transforms.csv` into the decisions log. Cut ladder step 3: Telegram only (drop `--resize50` and `--crop-top`).
+- Unblocks: T41 (`--transforms <that folder>`), T42.
+
 ## Later
 
 - T34 (after the deploy): the load test against the deployed backend, `npx tsx scripts/load-test.ts --api <URL>`, with p95 pasted into the decisions log (see Q28 for the per-client limit).

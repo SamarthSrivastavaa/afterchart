@@ -25,9 +25,12 @@ The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captu
 
 ## 2. T03 source survey (blocks the parser, every real check, T12 dev run, T14, T16, gates G1 part 2 and G2, T15)
 
-- On the capture phone, screenshot the token chart page in DexScreener, GeckoTerminal, and one of Birdeye or GMGN. Two or three screenshots per source help: one large-cap token and one with a very small price (subscript zeros).
-- Copy them by USB to `benchmark/dev/survey/` (git-ignored).
-- Fill in `docs/sources.md` (template is there): the exact label text, which header fields each source prints, how small prices are written, whether `+` is printed.
+- First pass done (Dec 10): `docs/sources.md` partly filled from the three screenshots in `benchmark/dev/survey/`. GMGN is the provisional source #1 (ticker unlabelled, Q39). The DexScreener and GeckoTerminal screenshots show only the chart, so their header fields are not recorded.
+- Retake, in mobile Chrome, and pull each with `adb pull -a` into `benchmark/dev/survey/`:
+  - DexScreener: the same token page on the `Info` tab, or scrolled to the top, so that price, market cap and the 5M/1H/6H/24H row are on screen;
+  - GeckoTerminal: the token page scrolled to the top (header with price and % changes);
+  - GMGN: two more tokens **without `B. Curve` on the page**, one with a small price. For that one, also note the supply the app shows (for example on its info section), so the subscript convention can be checked (Q15). These decide the ticker rule (Q39).
+- Tell me when they are in; I fill the table from them.
 - For the subscript-zero convention (Q15): note the market cap and the circulating supply shown in the same app for the small-price token, so the convention can be checked by hand (price ≈ market cap ÷ supply).
 - Unblocks: concrete source parsers (`PLACEHOLDER(T09)` in `backend/src/sources/index.ts`).
 

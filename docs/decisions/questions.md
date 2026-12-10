@@ -270,3 +270,18 @@ Registered v0 (section 1) gives the file-name pattern `Screenshot_YYYYMMDD_HHMMS
 - **Handling.** v0 is registered and is not edited. The builder switched the phone's screenshot format to PNG on Dec 10, after the time.is screenshot (18:38:22 IST) and before any later screenshot, so every screenshot from then on is `.png`. The deviation covers only the JPEG screenshots taken before the switch. RESULTS.md lists it under Deviations: "The registered file-name pattern ends in `.png`; screenshots taken before the switch on Dec 10, 2026 (after 18:38:22 IST) are JPEG: [the list]. T\* is read the same way." The list is the time.is screenshot and any capture taken before the switch (none so far). If no benchmark capture is JPEG, the line says so.
 - **Check.** The first screenshot after the switch should be confirmed as `.png` on the phone (`adb shell ls -lt /sdcard/DCIM/Screenshots`). A later JPEG would be a capture outside the stated pattern and is listed the same way.
 
+## Q39 (T03, T09) Survey readings: the on-screen clock, GMGN's unlabelled fields
+
+- **The TradingView footer clock.** DexScreener's and GeckoTerminal's charts print a UTC time to the second (`13:15:52 (UTC)`), within 1 s of the screenshot's own time. B5 lists the fields extraction reads (ticker, quote, fragments, price, market cap, four changes), and the method dates a screenshot from market data. A printed clock is not among them, so it is **not read**. Reading it would be a new kind of evidence, outside PLAN, and on those two sources it would make the benchmark measure a clock reader rather than the method. **Builder decision** if you want it considered: it would need a PLAN change before v1 (Dec 12, 19:00 IST).
+- **GMGN prints its ticker, market cap and address fragment without labels.** The framework binds values to printed labels only, so `gmgn.ts` reads the price and the four changes and nothing else. The pool search needs a ticker (`no_ticker` otherwise), so GMGN dates nothing until a ticker rule exists. Proposed rule, not built:
+  - fragment = the one text group on screen shaped `<3+ base58>…<3+ base58>`;
+  - ticker = the one group directly above the fragment's line, with its left edge within half a label height of that line's first group, shaped like a symbol.
+  
+  It is held until two or more further GMGN dev captures (other tokens, without `B. Curve` on the page) show the same layout, because one screenshot cannot show which positions are fixed.
+- **GMGN's fragment is short.** `9c7…ump` is 6 characters, the minimum that counts (`MIN_FRAGMENT_CHARS`). If many tokens share the suffix (an assumption, for example pump.fun's), only the prefix narrows the search. A fragment can only remove candidates, never add one.
+- **Anchors** `Total Tax` and `GMGN.AI` are from one screenshot. Whether both appear on every token page is checked on the recorded fixtures before `gmgn` is registered.
+
+## Q40 (T09) A hole inside a number is unreadable
+
+The T03 review found a wrong-value path: if OCR leaves out a subscript digit, `$0.0₅224` becomes `$0.0224`, a valid plain price 10⁴ times too high, and both passes can agree because they read the same pixels. `symbolText` (parser.ts) now returns null for any group with digits in which two consecutive characters are more than 0.25 digit heights apart. A dropped subscript leaves a hole about one subscript width wide (0.4–0.5 heights). Characters inside one printed number sit closer than that, and a false null is allowed where a wrong value is not. Recorded fixtures (T08) must show that real Vision symbol boxes of normal numbers stay within 0.25; if they do not, the rule is tightened per source, never loosened past a dropped subscript.
+

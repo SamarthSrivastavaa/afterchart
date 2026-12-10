@@ -4,19 +4,19 @@ Updated Dec 10, 2026. Commit hashes are those after the Dec 9 history rewrite (P
 
 Statuses: **done** (acceptance met, committed), **done-with-placeholder** (code complete and committed; a real input is still missing, marked `PLACEHOLDER(T##)` in code or PENDING in docs), **blocked-on-me** (needs the builder), **not started**.
 
-Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q38). Suite at `46ebb74`: 26 test files, 427 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
+Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q40). Suite at `46ebb74`: 26 test files, 427 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
 
 | Task | Status | Evidence | What remains |
 | --- | --- | --- | --- |
 | T01 | blocked-on-me | CoinGecko key works (T02 calls returned 200) | Devnet SOL, Vision service account, Render account, `/key` output in the log |
 | T02 | done | `6d48796`, `8948842` | — |
-| T03 | blocked-on-me | `8c9b158` (`docs/sources.md` template) | Survey screenshots and the filled table |
+| T03 | blocked-on-me | `docs/sources.md` partly filled from 3 survey screenshots (Dec 10) | Partly met: GMGN prints a ticker (unlabelled, not yet readable), a level and 4 horizons and is the provisional source #1. DexScreener and GeckoTerminal were shot on the chart view only, so 2–3 sources are not yet chosen: re-survey their headers, plus two more GMGN tokens and the supply for one (ACTIONS item 2, Q39) |
 | T04 | done-with-placeholder | `2bfa8ea`, `e738c33`; PROTOCOL clarified in `a508043` (Q22, Q23); split moved to Dec 10 22:00 IST, test until Dec 12 18:00 IST, commitment by Dec 12 19:00 IST (builder, Dec 10; Q36) ; v0 filled (Q37) and force-pushed as `361f3e9` (Dec 10, about 18:31 IST) | Your part: the registration time from GitHub into the decisions log, time.is offset, the `adb pull -a` modified-time check on the first capture, 8–10 dev captures (before Dec 10 22:00 IST), pool check |
 | T05 | done-with-placeholder | `47686d7` (verified offline) | Your 3 hand-typed dev cases and the run (gate G1 part 1) |
 | T06 | blocked-on-me | — | `npx solana-mobile@latest create` (interactive) |
 | T07 | done-with-placeholder | `b6f7ff0`, `e051ffc`, `8a13fb1` | Render deploy and `/health`, `/health/deep` outputs |
 | T08 | done-with-placeholder | `ff8f165`, `8cd2c63`, `e672acd` (sharp for JPEG/WebP) | Credentials; OCR for every dev capture, 10 fields spot-checked |
-| T09 | done-with-placeholder | `344c4e7` (interval rules), `f9e4cde` (parser framework) | Framework, fixture check and recording done; `SPECS` is empty (`PLACEHOLDER(T09)` in `backend/src/sources/index.ts`): each source's spec needs the T03 survey and labelled dev fixtures (T08) |
+| T09 | done-with-placeholder | `344c4e7` (interval rules), `f9e4cde` (parser framework) | Framework, fixture check and recording done; `SPECS` is empty (`PLACEHOLDER(T09)` in `backend/src/sources/index.ts`). Started: `backend/src/sources/gmgn.ts` (price and four changes, from the survey geometry; not registered). Still needed: a ticker rule from more GMGN screenshots (Q39), and labelled dev fixtures (T08, needs Vision credentials) |
 | T10 | done-with-placeholder | `f82d393` | Acceptance on dev captures with a visible fragment |
 | T11 | done | `929f902` | — |
 | T12 | done-with-placeholder | `a508043`, `76e7f62` | A dev run on real captures ("at least one correct DATED") needs T09 and captures |

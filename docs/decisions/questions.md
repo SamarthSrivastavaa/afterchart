@@ -41,7 +41,7 @@ Locked rules must leave no selection freedom, so v0 adds, conservatively:
 - gallery screenshots are test only (D4 lists them under test; the dev rule covers fresh captures only), have `session_id = gallery` and no clock correction;
 - the gallery cap takes the 20 most recent (minute history reaches about 30 days back, T02);
 - the trending and new-pairs lists are used as they open by default, with the network filter on Solana;
-- the test window is half-open on corrected T\*: \[Dec 10 00:00, Dec 12 09:00) IST as first drafted, changed by the builder on Dec 9 to \[Dec 10 12:00, Dec 12 09:00) IST, with dev before Dec 10 12:00 IST (before v0 was pushed; decisions log Dec 9);
+- the test window is half-open on corrected T\*: \[Dec 10 00:00, Dec 12 09:00) IST as first drafted, changed by the builder on Dec 9 to \[Dec 10 12:00, Dec 12 09:00) IST, and again on Dec 10 to \[Dec 10 22:00, Dec 12 18:00) IST, with dev before Dec 10 22:00 IST (both before v0 was pushed; decisions log Dec 9, Q36);
 - derived copies and target counts are "planned", not locked, so the T35 fallback (Telegram only) is not a deviation.
 
 ## Q8 (T07) Running TypeScript without a build step
@@ -241,3 +241,16 @@ T35: "Telegram-compressed (send to Saved Messages, save), crop with the header p
 - **Crop.** One fraction for all originals, at most 0.15 of the height, chosen by the builder from the T03 survey screenshots so the cut runs through the header. The 0.15 cap is a guard against removing the whole header, not a measured value. If the sources' headers differ too much for one fraction, tell me and I will add a per-source fraction (the tool would then need each original's source, which lives in the manifest).
 - **Placement.** Originals and Telegram copies outside the repo (or under `benchmark/dev/` for a trial); the output always outside the repo and never nested with the inputs, because the runner scans folders recursively.
 - **No dev rehearsal of `--transforms`.** The runner accepts `--transforms` on the dev set only inside `benchmark/dev/`, which it also scans as dev originals; the tool writes outside the repo. So the transform scoring path is covered by the scorer's unit tests (`score.test.ts`), not by a dev rehearsal. A Telegram copy must look more like its own original than any other (×1.5), since screenshots of one source look alike.
+
+## Q36 (T04, T13, T16, T29) The split moved to Dec 10 22:00 IST before registration
+
+The Dec 10, 12:00 IST split passed with no dev captures and PROTOCOL v0 not pushed, so no protocol was registered and no capture of either set exists. The builder set new times on Dec 10, written into v0 itself:
+
+- **Dev:** fresh captures with corrected T\* before Dec 10, 2026, 22:00 IST (16:30 UTC).
+- **Test:** fresh captures with T\* in \[Dec 10, 22:00 IST, Dec 12, 18:00 IST) (\[16:30 UTC, Dec 12, 12:30 UTC)), plus older gallery screenshots.
+- **v0 push:** before Dec 10, 22:00 IST (before the first test capture). **v1 with `test_hashes.txt` and `manifest_hash.txt`:** by Dec 12, 19:00 IST. **Freeze:** unchanged, Dec 13, 18:00 IST.
+- **Dry run (T16):** Dec 11 morning, on the dev captures taken before 22:00 tonight.
+
+**Not a deviation.** Registration is the push of v0 (PROTOCOL header). Nothing was registered and no capture was taken under the old times, so v0 carries the new times and RESULTS.md has nothing to list for this change. PLAN.md (D1, D4, T29) keeps its original times and is not edited; this entry and the decisions log of Dec 10 record the difference.
+
+**Effects.** Test captures move a day later, so the hash commitment moves from Dec 12 morning to 19:00 and T35 (Telegram copies, 19:00–20:30) follows it directly. The dev set now has the rest of Dec 10 only, so the calibration (T14) and dry run (T16) get fewer hours. The runner, scorer and tools hold no split times (the manifest's `set` column decides), so no code changes.

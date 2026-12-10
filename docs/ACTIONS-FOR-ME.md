@@ -2,11 +2,11 @@
 
 Updated Dec 10, 2026. Sorted by how much work each item unblocks; deadlines in IST. Each item: task, what to do, how, where the output goes, what it unblocks. "The decisions log" means `docs/decisions/<date>.md` for the day you do it.
 
-The dev/test split is now (builder's decision, Dec 9): **dev = fresh captures before Dec 10, 12:00 IST; test = Dec 10, 12:00 IST until Dec 12, 09:00 IST, plus older gallery screenshots.** No capture session may span 12:00 on Dec 10. **Items 1 and 2 are both phone work with a hard deadline: do them today, together, whatever the order below.**
+The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captures before Dec 10, 22:00 IST; test = Dec 10, 22:00 IST until Dec 12, 18:00 IST, plus older gallery screenshots.** No capture session may span 22:00 on Dec 10. Hash commitment (v1) by Dec 12, 19:00 IST; dry run Dec 11 morning; freeze Dec 13, 18:00 IST. **Items 1 and 2 are both phone work with a hard deadline: do them today, together, before 22:00, whatever the order below.**
 
 **Pushing.** Do not push anything (not even to connect Render) before both PENDING markers in `benchmark/PROTOCOL.md` are filled and committed: the first push registers whatever PROTOCOL contains. The Dec 9 history rewrite removed PLAN.md from every commit, so every local hash is new, and `origin` is the placeholder `https://github.com/<you>/afterchart.git`. Run `git remote set-url origin <url>` and `git fetch origin`, then review `git log main` in full. If the GitHub repository still holds the old history, the first push needs `git push --force origin main`.
 
-## 1. T04 PROTOCOL v0 push and dev captures (hard deadline: push before Dec 10, 12:00 IST; blocks every dev capture and the whole test set)
+## 1. T04 PROTOCOL v0 push and dev captures (hard deadline: push before Dec 10, 22:00 IST; blocks every dev capture and the whole test set)
 
 - Phone: Settings → System → Date & time → automatic on, time zone IST.
 - Take a time.is screenshot. Record the offset as phone minus time.is: "ahead by X s" is +X, "behind by X s" is −X. It must be under 2 s.
@@ -19,14 +19,14 @@ The dev/test split is now (builder's decision, Dec 9): **dev = fresh captures be
   git push origin main
   ```
   The time GitHub records for this push is the registration time. Paste the commit URL into the decisions log.
-- Dev captures (T04 8–10, then T13 to 30 or more), all **before Dec 10, 12:00 IST**, by section 4's selection rule. Copy `benchmark/manifest_template.csv` to `benchmark/dev/manifest.csv` and fill one row per capture (`set=dev`). Put the images in `benchmark/dev/` (git-ignored).
+- Dev captures (T04 8–10, then T13 to 30 or more), all **before Dec 10, 22:00 IST**, by section 4's selection rule. Copy `benchmark/manifest_template.csv` to `benchmark/dev/manifest.csv` and fill one row per capture (`set=dev`). Put the images in `benchmark/dev/` (git-ignored).
 - Verify the pools. One-time setup, from the repo root: `npm install; cd backend; npm install; cd ..`. Then:
   ```powershell
   $env:COINGECKO_API_KEY = $env:CG
   npx tsx scripts/check-manifest-pools.ts benchmark/dev/manifest.csv
   ```
   Every row must print `ok` (or `ok (quote side)`). Paste the last line into the decisions log.
-- Test captures (Dec 10 12:00 IST to Dec 12 09:00 IST) are kept **outside the repo** (for example `~/afterchart-private/`); verify their pools on the day by hand, never through repo scripts: `curl.exe -s -H "x-cg-pro-api-key: $env:CG" "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/multi/<pool1>,<pool2>"`.
+- Test captures (Dec 10 22:00 IST to Dec 12 18:00 IST) are kept **outside the repo** (for example `~/afterchart-private/`); verify their pools on the day by hand, never through repo scripts: `curl.exe -s -H "x-cg-pro-api-key: $env:CG" "https://pro-api.coingecko.com/api/v3/onchain/networks/solana/pools/multi/<pool1>,<pool2>"`.
 - Unblocks: T05, T08 fixtures, T10/T12 acceptance, T13, T14, T16, and the test set.
 
 ## 2. T03 source survey (blocks the parser, every real check, T12 dev run, T14, T16, gates G1 part 2 and G2, T15)
@@ -73,7 +73,7 @@ The dev/test split is now (builder's decision, Dec 9): **dev = fresh captures be
 
 - Apply all three edits in `docs/decisions/claude-md-update.md`: the Commands block, the load-test line, and the Rules freeze line (`ocr.ts`, `png.ts`, the `sharp` version).
 
-## 9. Dev run, calibration and dry run (T12 → T14 → T16; after items 2, 3 and 7 and the source specs I write from them)
+## 9. Dev run, calibration and dry run (T12 → T14 → T16; dry run Dec 11 morning; after items 2, 3 and 7 and the source specs I write from them)
 
 Use a backend with an **empty database** (a cached result from an older method makes the dry run INVALID and stops the calibration). Locally, in PowerShell: `cd backend; $env:DB_PATH = "data/dryrun-1.db"; npm start` (a new file name each time; the variable overrides `.env`, so `.env` is not edited).
 
@@ -104,7 +104,7 @@ Use a backend with an **empty database** (a cached result from an older method m
 
 ## 12. T29 commitment and T35 transforms (Dec 12; builder only, test material outside the repo)
 
-- T29 (by 10:00 IST): hash every test original and the manifest from the private folder, then commit only the hashes. In PowerShell:
+- T29 (after the last test capture at 18:00, by 19:00 IST): hash every test original and the manifest from the private folder, then commit only the hashes. In PowerShell:
   ```powershell
   Get-ChildItem $HOME\afterchart-private\test\originals -File | Sort-Object Name | ForEach-Object { "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLower())  $($_.Name)" } | Set-Content -Encoding ascii benchmark\test_hashes.txt
   "$((Get-FileHash -Algorithm SHA256 $HOME\afterchart-private\test\manifest.csv).Hash.ToLower())  manifest.csv" | Set-Content -Encoding ascii benchmark\manifest_hash.txt

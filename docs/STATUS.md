@@ -4,14 +4,14 @@ Updated Dec 10, 2026. Commit hashes are those after the Dec 9 history rewrite (P
 
 Statuses: **done** (acceptance met, committed), **done-with-placeholder** (code complete and committed; a real input is still missing, marked `PLACEHOLDER(T##)` in code or PENDING in docs), **blocked-on-me** (needs the builder), **not started**.
 
-Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q35). Suite at `46ebb74`: 26 test files, 427 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
+Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q36). Suite at `46ebb74`: 26 test files, 427 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
 
 | Task | Status | Evidence | What remains |
 | --- | --- | --- | --- |
 | T01 | blocked-on-me | CoinGecko key works (T02 calls returned 200) | Devnet SOL, Vision service account, Render account, `/key` output in the log |
 | T02 | done | `6d48796`, `8948842` | — |
 | T03 | blocked-on-me | `8c9b158` (`docs/sources.md` template) | Survey screenshots and the filled table |
-| T04 | done-with-placeholder | `2bfa8ea`, `e738c33`; PROTOCOL clarified in `a508043` (Q22, Q23); split moved to Dec 10 12:00 IST (builder, Dec 9) | Your part: file-name pattern and copy method in PROTOCOL, time.is offset, push **before Dec 10 12:00 IST**, 8–10 dev captures (before Dec 10 12:00 IST), pool check |
+| T04 | done-with-placeholder | `2bfa8ea`, `e738c33`; PROTOCOL clarified in `a508043` (Q22, Q23); split moved to Dec 10 22:00 IST, test until Dec 12 18:00 IST, commitment by Dec 12 19:00 IST (builder, Dec 10; Q36) | Your part: file-name pattern and copy method in PROTOCOL, time.is offset, push **before Dec 10 22:00 IST**, 8–10 dev captures (before Dec 10 22:00 IST), pool check |
 | T05 | done-with-placeholder | `47686d7` (verified offline) | Your 3 hand-typed dev cases and the run (gate G1 part 1) |
 | T06 | blocked-on-me | — | `npx solana-mobile@latest create` (interactive) |
 | T07 | done-with-placeholder | `b6f7ff0`, `e051ffc`, `8a13fb1` | Render deploy and `/health`, `/health/deep` outputs |
@@ -20,10 +20,10 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T10 | done-with-placeholder | `f82d393` | Acceptance on dev captures with a visible fragment |
 | T11 | done | `929f902` | — |
 | T12 | done-with-placeholder | `a508043`, `76e7f62` | A dev run on real captures ("at least one correct DATED") needs T09 and captures |
-| T13 | blocked-on-me | — | 20 dev captures, before Dec 10 12:00 IST (the new dev cutoff) |
+| T13 | blocked-on-me | — | 20 dev captures, before Dec 10 22:00 IST (the dev cutoff, Q36) |
 | T14 | done-with-placeholder | `772ec92` (calibration tool) | Tool done (`scripts/calibrate/run.ts`); the calibration table needs a fresh dev run on real captures (T03, T04, T09 specs, T07 or a local backend) |
 | T15 | blocked-on-me | — | Needs T03 to find a second source |
-| T16 | blocked-on-me | `1d9702f` (dry-run tooling) | Tooling done (`--first 20 --dryrun`); the dry run needs dev captures, source specs, the T14 calibration and an empty-database backend (ACTIONS item 9) |
+| T16 | blocked-on-me | `1d9702f` (dry-run tooling) | Tooling done (`--first 20 --dryrun`); the dry run (Dec 11 morning, Q36) needs dev captures, source specs, the T14 calibration and an empty-database backend (ACTIONS item 9) |
 | T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 |
 | T18 | done | `125e983`, `1be6c87` | — |
 | T19 | done | `d65534a`, `4e7cd97`, `f9621c9` (pipeline integration test) | — |
@@ -36,7 +36,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T26 | blocked-on-me | — | Gate G3 on the Seeker |
 | T27 | blocked-on-me | — | PnL gate; only if G3 passes before Dec 11 19:00 |
 | T28 | blocked-on-me | — | Test capture session 2 and gallery screenshots |
-| T29 | blocked-on-me | — | Final test captures, hashes, PROTOCOL v1 push |
+| T29 | blocked-on-me | — | Final test captures (before Dec 12 18:00 IST), hashes, PROTOCOL v1 push by 19:00 IST (Q36) |
 | T30 | done-with-placeholder | `e78ccd4` (RFC 8032 vectors pass) | A real devnet memo transaction end to end (G4) |
 | T31 | done-with-placeholder | `db9a176` (`app-src/src/logic/receipt.ts`, `useReceipt.ts`, `receipt/[hash].tsx`) | The wallet port is `PLACEHOLDER(T31)` until the template's MWA code is merged (`app-src/src/receipt/wallet.ts`) |
 | T32 | blocked-on-me | — | Real devnet receipt from the Seeker (gate G4) |

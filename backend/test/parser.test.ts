@@ -495,3 +495,13 @@ describe('never a wrong value under geometry noise (property)', () => {
     );
   });
 });
+
+describe('holes inside a number (Q40)', () => {
+  it('symbolText: a hole over 0.25 digit heights between characters is null; tighter spacing reads', () => {
+    const at = (x: number, t = '2') => ({ text: t, box: { x0: x, y0: 0, x1: x + 10, y1: 20 } });
+    expect(symbolText([at(0), at(10), at(25)])).toBe('222'); // gaps 0 and 5 (0.25 × 20)
+    expect(symbolText([at(0), at(10), at(26)])).toBeNull(); // gap 6
+    expect(symbolText([at(0, '$'), at(16, '5')])).toBeNull(); // one digit is enough to apply it
+    expect(symbolText([at(0, 'A'), at(40, 'B')])).toBe('AB'); // text without digits is not affected
+  });
+});

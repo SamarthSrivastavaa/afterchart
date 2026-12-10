@@ -105,16 +105,20 @@ const median = (xs: number[]) => {
  * Group text with subscript zeros detected from symbol boxes (B5): a digit smaller than
  * 0.75x the median digit height and set lower (centre below the full-size digits' median
  * centre) is a subscript digit. Anything unclear is null: a small digit not set lower, a
- * digit between 0.75x and 0.9x the median height (no clear size), or a symbol that is not
- * exactly one character (its position cannot be told).
+ * digit between 0.75x and 0.9x the median height (no clear size), a symbol that is not
+ * exactly one character (its position cannot be told), or a hole between two characters
+ * wider than HOLE digit heights (Q40: a subscript digit OCR dropped leaves a hole, and
+ * `$0.0₅224` read as `$0.0224` would be a valid price 10⁴ times too high).
  */
 export function symbolText(symbols: readonly OcrSymbol[]): string | null {
   const joined = symbols.map((s) => s.text).join('');
   if (symbols.some((s) => [...s.text].length !== 1)) return /[0-9]/.test(joined) ? null : joined;
   const digits = symbols.filter((s) => /^[0-9]$/.test(s.text));
-  if (digits.length < 2) return joined;
+  if (digits.length === 0) return joined;
   const h = median(digits.map((s) => height(s.box)));
   if (!(h > 0)) return null;
+  for (let i = 1; i < symbols.length; i++) if (symbols[i]!.box.x0 - symbols[i - 1]!.box.x1 > HOLE * h) return null;
+  if (digits.length < 2) return joined;
   const ratio = (s: OcrSymbol) => height(s.box) / h;
   if (digits.some((s) => ratio(s) >= SUB_MAX && ratio(s) < FULL_MIN)) return null;
   const full = digits.filter((s) => ratio(s) >= FULL_MIN);
@@ -133,6 +137,8 @@ export function symbolText(symbols: readonly OcrSymbol[]): string | null {
 /** Below this share of the median digit height a digit is small (B5); from it up to FULL_MIN it is unclear. */
 const SUB_MAX = 0.75;
 const FULL_MIN = 0.9;
+/** Largest gap between two characters of a group with digits, in digit heights (Q40). */
+const HOLE = 0.25;
 /** Largest gap between words joined into one group, in text heights. */
 const JOIN_GAP = 0.3;
 

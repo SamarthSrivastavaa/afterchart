@@ -15,5 +15,6 @@
     "noEmit": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["src", "test", "../scripts/**/*.ts", "../benchmark/runner/**/*.ts"]
+  "include": ["src", "test", "../scripts/**/*.ts", "../benchmark/runner/**/*.ts"],
+  "exclude": ["test/app-client.test.ts"]
 }

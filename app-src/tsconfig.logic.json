@@ -1,0 +1,17 @@
+{
+  "//": "Typechecks the app's pure logic and API client (no React Native types needed) with the backend's TypeScript: cd backend && npx tsc -p ../app-src/tsconfig.logic.json. After the merge into app/, the template's tsconfig covers everything.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [],
+    "typeRoots": ["../backend/node_modules/@types"],
+    "paths": { "vitest": ["./../backend/node_modules/vitest"], "fast-check": ["./../backend/node_modules/fast-check"] }
+  },
+  "include": ["src/api", "src/logic", "test"]
+}

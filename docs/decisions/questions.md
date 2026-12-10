@@ -285,3 +285,13 @@ Registered v0 (section 1) gives the file-name pattern `Screenshot_YYYYMMDD_HHMMS
 
 The T03 review found a wrong-value path: if OCR leaves out a subscript digit, `$0.0₅224` becomes `$0.0224`, a valid plain price 10⁴ times too high, and both passes can agree because they read the same pixels. `symbolText` (parser.ts) now returns null for any group with digits in which two consecutive characters are more than 0.25 digit heights apart. A dropped subscript leaves a hole about one subscript width wide (0.4–0.5 heights). Characters inside one printed number sit closer than that, and a false null is allowed where a wrong value is not. Recorded fixtures (T08) must show that real Vision symbol boxes of normal numbers stay within 0.25; if they do not, the rule is tightened per source, never loosened past a dropped subscript.
 
+## Q41 (T09) Printed clocks are never read
+
+The builder agreed (Dec 10): the TradingView footer clock (Q39) is not used. To make sure no parser reads it, `readPass` (parser.ts) treats as a clock word any word with digits on both sides of a colon (`13:15:52`, `15:52`) or with `UTC` as a token (`(UTC)`, `(UTC+1)`, `52(UTC)`). A value with a clock word on its line within 12 value heights (a split `hh mm ss (UTC)` spans about 10) is unreadable.
+
+- **Covered:** a clock printed whole already fails the number format. A clock OCR split apart is refused while some part of it keeps its colon, or `UTC` stays on the line; a tight split also fails the isolation rule.
+- **Not covered:** a clock whose colons and `UTC` are both lost. Its digits would still need to sit within a field label's `maxGap` and pass that field's format (a `$`, or a sign and `%`) to bind.
+- **Cost:** other values on that line within the reach become unreadable too (false nulls, allowed).
+
+README states the limitation.
+

@@ -157,6 +157,7 @@ Verify any receipt yourself: `npx tsx scripts/verify-receipt.ts <backend URL> <h
 - The CoinGecko key used by the public backend is available until [Dec 31, 2026].
 - Liquidity events exist only for PumpSwap and Meteora DAMM v2 pools, from May 2026; elsewhere the app says so.
 - A pool whose history starts after the screenshot cannot be dated ("history starts after this").
+- A clock printed on the screenshot (for example the UTC time some chart footers show) is never read. Afterchart dates a screenshot only from the market data it shows (price, market cap, % changes), so its windows are never narrower than those numbers allow, even when a clock is visible.
 - [Every open item from the T38 judge-path pre-check.]
 
 ## Demo and submission

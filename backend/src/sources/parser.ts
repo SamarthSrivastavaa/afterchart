@@ -249,6 +249,21 @@ function isolated(g: Group, groups: readonly Group[]): boolean {
   return !groups.some((o) => o !== g && sameLine(o.box, g.box) && Math.max(o.box.x0 - g.box.x1, g.box.x0 - o.box.x1) < 0.5 * h);
 }
 
+/**
+ * A printed clock is never read (Q41). A clock word has digits on both sides of a colon
+ * (`13:15:52`, `15:52`) or `UTC` as a token (`(UTC)`, `(UTC+1)`, `52(UTC)`). A value with a
+ * clock word on its line within CLOCK_REACH value heights is unreadable, so the digits of a
+ * clock OCR split apart are never bound while a part with its colon, or `UTC`, survives.
+ */
+const CLOCK_WORD = /\d\s*:\s*\d|(^|[^A-Z])UTC([^A-Z]|$)/i;
+/** A split `hh mm ss (UTC)` spans about 10 digit heights. */
+const CLOCK_REACH = 12;
+function nearClock(g: Group, words: readonly OcrWord[]): boolean {
+  const h = height(g.box);
+  const near = (b: Box) => Math.max(b.x0 - g.box.x1, g.box.x0 - b.x1) <= CLOCK_REACH * h;
+  return g.words.some((w) => CLOCK_WORD.test(w.text)) || words.some((w) => CLOCK_WORD.test(w.text) && sameLine(w.box, g.box) && near(w.box));
+}
+
 interface PassRead {
   /** Bound value group per binding key (null when the label is missing or ambiguous, or no value binds). */
   values: Map<string, Group | null>;
@@ -266,7 +281,7 @@ function readPass(r: OcrResult, bindings: ReadonlyMap<string, Binding>): PassRea
   for (const [key, b] of bindings) {
     const hit = labels.get(key)!.hit;
     const g = hit ? bindValue(hit.box, b, groups) : null;
-    values.set(key, g && isolated(g, groups) ? g : null);
+    values.set(key, g && isolated(g, groups) && !nearClock(g, r.words) ? g : null);
   }
   const uses = new Map<Group, number>();
   for (const g of values.values()) if (g) uses.set(g, (uses.get(g) ?? 0) + 1);

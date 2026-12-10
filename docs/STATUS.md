@@ -4,7 +4,7 @@ Updated Dec 10, 2026. Commit hashes are those after the Dec 9 history rewrite (P
 
 Statuses: **done** (acceptance met, committed), **done-with-placeholder** (code complete and committed; a real input is still missing, marked `PLACEHOLDER(T##)` in code or PENDING in docs), **blocked-on-me** (needs the builder), **not started**.
 
-Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q40). Suite at `0c9a4ea`: 27 test files, 436 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
+Every committed task was reviewed by a fresh subagent against its PLAN row and CLAUDE.md, with all findings fixed before commit. Evidence lines are in `docs/decisions/2026-12-08.md`, `2026-12-09.md` and `2026-12-10.md`; readings in `docs/decisions/questions.md` (Q1–Q41). Suite at `0c9a4ea`: 27 test files, 436 tests (1 skipped until labelled fixtures exist), green; typecheck covers the backend, the app's logic and the app–backend contract.
 
 | Task | Status | Evidence | What remains |
 | --- | --- | --- | --- |

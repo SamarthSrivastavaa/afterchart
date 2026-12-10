@@ -505,3 +505,46 @@ describe('holes inside a number (Q40)', () => {
     expect(symbolText([at(0, 'A'), at(40, 'B')])).toBe('AB'); // text without digits is not affected
   });
 });
+
+describe('a printed clock is never read (Q41)', () => {
+  // The same fictional source with a price that needs no $, so bare clock digits would parse.
+  const loose = makeParser({ ...SPEC, id: 'testsrc-loose', fields: { ...SPEC.fields, price_usd: { ...SPEC.fields.price_usd!, options: { subscript: 'additional' } } } });
+  const read = (s: OcrResult) => loose.parse(s, pass2Of(s));
+  // Below PRICE USD at y 190; the market cap sits on the same line at x 300, so these tests
+  // move it off the line unless they are about it.
+  const priceLine = (price: string, extra: ReturnType<typeof word>[]) =>
+    ocr([...screen({ price: [price] }).words.map((w) => (w.text === '$1.2M' ? word('$1.2M', 300, 230) : w)), ...extra]);
+
+  it('control: a bare number below PRICE USD reads when no clock is near', () => {
+    expect(read(priceLine('13', [])).price_usd.value).toBe(13);
+  });
+
+  // Each case fails without the rule: the bound `13` is isolated (gaps over 0.5 heights).
+  it.each([
+    ['(UTC)', [word('(UTC)', 140, 190)]],
+    ['(UTC+1)', [word('(UTC+1)', 140, 190)]],
+    ['52(UTC)', [word('52(UTC)', 140, 190)]],
+    ['a surviving 15:52', [word('15:52', 140, 190)]],
+    ['a split 13 : 15 : 52 (UTC) with wide gaps', line(140, 190, [':', '15', ':', '52', '(UTC)'], 12)],
+  ])('a value with a clock word near it on its line is unreadable: %s', (_, extra) => {
+    const x = read(priceLine('13', extra));
+    expect(x.price_usd.status).toBe('unreadable');
+    expect(x.price_usd.value).toBeNull();
+  });
+
+  it('a clock word farther than 12 value heights along the line does not affect the value', () => {
+    expect(read(priceLine('13', [word('(UTC)', 20 + 20 + 12 * 20 + 30, 190)])).price_usd.value).toBe(13);
+  });
+
+  it('on the default screen the clock also nulls the market cap on its line (a false null, allowed)', () => {
+    const x = read(screen({}, [word('(UTC)', 140, 190)]));
+    expect(x.price_usd.status).toBe('unreadable');
+    expect(x.market_cap_usd.status).toBe('unreadable');
+    expect(x.change_m5.status).toBe('read');
+  });
+
+  it('the number format alone refuses a whole clock as the value', () => {
+    expect(read(priceLine('13:15:52', [])).price_usd.status).toBe('unreadable');
+    expect(read(priceLine('13:15', [])).price_usd.status).toBe('unreadable');
+  });
+});

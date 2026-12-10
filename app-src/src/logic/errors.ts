@@ -20,7 +20,7 @@ export const ERRORS: Readonly<Record<ApiErrorKind | 'unknown', ErrorView>> = {
   offline: E('No connection', 'The phone could not reach the Afterchart server.', 'Check your connection, then try again. The saved samples work offline.', true),
   timeout: E('Took too long', 'The check did not finish in time.', 'Try again in a minute.', true),
   rate_limited: E('Too many checks', 'Many checks have come from this network in the last few minutes.', 'Wait a few minutes, then try again.', true),
-  too_large: E('Image too large', 'The image is larger than 8 MB.', 'Share the original screenshot rather than a larger export.', false),
+  too_large: E('Image too large', 'The image is larger than 8 MB or 10 megapixels.', 'Share the original screenshot rather than a larger export.', false),
   unsupported_type: E('Image type not supported', 'Only PNG, JPEG and WebP images can be checked.', 'Share a screenshot of a chart page (phone screenshots are PNG or JPEG).', false),
   unreadable_image: E("Can't open this image", 'The image file could not be read.', 'Take the screenshot again and share it directly.', false),
   paused: E('Paused for now', "Checks are paused because the service's market-data allowance is nearly used up.", 'Try again later. The saved samples still open.', true),

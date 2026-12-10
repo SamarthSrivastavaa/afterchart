@@ -1,15 +1,19 @@
 /**
- * OCR adapter (B2, B5): Google Cloud Vision `images:annotate` with TEXT_DETECTION.
- * Pass 1 reads the whole image; pass 2 reads a 2× crop of the header region chosen by the
- * source parser. Both passes must agree on every digit (intervals.ts).
+ * OCR adapter (B2, B5): tesseract.js on the backend, with the bundled English LSTM model
+ * (backend/tessdata, offline). Replaces Cloud Vision (decisions 2026-12-10, Q42).
+ * Pass 1 reads the whole image in grayscale; pass 2 reads a 3× crop of the header region
+ * chosen by the source parser, then re-reads every value-shaped word (a digit and a number
+ * mark) using the numeric whitelist. Both passes must agree on every digit (intervals.ts), so a character the
+ * whitelist forced in pass 2 is caught by the unrestricted pass 1.
  *
- * The only module that talks to Cloud Vision. 10 s timeout per request, one retry (B4),
- * all within the check deadline. Images, OCR text and key material are never logged or put
- * in error messages.
+ * The only module that runs OCR. Images and OCR text are never logged or put in error
+ * messages.
  */
-import { createSign } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import Tesseract from 'tesseract.js';
 import { z } from 'zod';
 import { DeadlineExceededError, OcrUnavailableError } from './errors.ts';
 import { MAX_PIXELS, cropScalePng } from './png.ts';
@@ -35,15 +39,33 @@ export function assertSharpPinned(): void {
 
 export { OcrUnavailableError };
 
-export const VISION_URL = 'https://vision.googleapis.com/v1/images:annotate';
-export const TOKEN_URL = 'https://oauth2.googleapis.com/token';
-export const VISION_SCOPE = 'https://www.googleapis.com/auth/cloud-vision';
-export const VISION_TIMEOUT_MS = 10_000;
-export const HEADER_SCALE = 2;
-/** Inline base64 grows bytes by 4/3; Vision's JSON request limit is 10 MB (docs/decisions/questions.md Q21). */
+export const HEADER_SCALE = 3;
+/**
+ * Largest image OCR reads, in pixels (T07 memory: peak RSS 380 MB at 10 MP, 551 MB at 22.7 MP;
+ * tesseract's WebAssembly memory is not given back). Fits a 512 MB instance; phone screenshots
+ * are about 2.6 MP. Raise only with the deploy plan (DEPLOY.md "Memory").
+ */
+export const OCR_MAX_PIXELS = 10_000_000;
+/** Crops above this size are refused (bounded memory and time per check). */
 export const MAX_OCR_IMAGE_BYTES = 7_800_000;
-/** Per-image error codes in a 200 response worth one retry (DEADLINE_EXCEEDED, INTERNAL, UNAVAILABLE). */
-const TRANSIENT_IMAGE_CODES = new Set([4, 13, 14]);
+/** Pass-2 re-read of every word with a digit: digits . , % + − $ K M B (the builder's list, plus ASCII `-`). */
+export const NUMERIC_WHITELIST = '0123456789.,%+-\u2212$KMB';
+
+/** The bundled model (tesseract.js-data `eng` 4.0.0_best_int, LSTM only); checked at startup and shown by /health. */
+export const TESSDATA_DIR = fileURLToPath(new URL('../tessdata', import.meta.url));
+export const TESSDATA_SHA256 = '45b4cb346724ac1774f1c36f42f182b887bcdb28ebe63e6fff90ac41f3fcff91';
+export const OCR_ENGINE = { engine: 'tesseract.js', version: '7.0.0', model: 'eng 4.0.0_best_int', model_sha256: TESSDATA_SHA256 } as const;
+
+/** Throws unless the bundled model file is present and unchanged. */
+export function assertTessdataPinned(dir = TESSDATA_DIR): void {
+  let sha: string;
+  try {
+    sha = createHash('sha256').update(readFileSync(`${dir}/eng.traineddata.gz`)).digest('hex');
+  } catch {
+    throw new Error('OCR model missing: backend/tessdata/eng.traineddata.gz');
+  }
+  if (sha !== TESSDATA_SHA256) throw new Error('OCR model changed: backend/tessdata/eng.traineddata.gz');
+}
 
 export interface Box {
   x0: number;
@@ -62,112 +84,69 @@ export interface OcrWord {
   box: Box;
   /** Character boxes, used for subscript-zero detection (B5). */
   symbols: OcrSymbol[];
-  /** Break after the word, from Vision's detectedBreak (joins `$`, `%`, `+` to digits). */
+  /**
+   * Break after the word: `space` or `line` from tesseract (never `none`, so the parser never
+   * joins words; a number tesseract splits at a space is two groups, refused by `isolated()`
+   * when close, Q42).
+   */
   breakAfter: 'none' | 'space' | 'line';
 }
 
 export interface OcrResult {
   text: string;
   words: OcrWord[];
-  /** Page size in pixels, when Vision reports it. */
+  /** Page size in pixels, when known. */
   width: number | null;
   height: number | null;
 }
 
-// ---- response parsing ---------------------------------------------------------------
+// ---- tesseract output ------------------------------------------------------------------
 
-const Vertex = z.object({ x: z.number().optional(), y: z.number().optional() });
-const Poly = z.object({ vertices: z.array(Vertex).optional() }).optional();
-const SymbolSchema = z.object({
-  text: z.string().optional(),
-  boundingBox: Poly,
-  property: z.object({ detectedBreak: z.object({ type: z.string().optional() }).optional() }).optional(),
+const TBox = z.object({ x0: z.number(), y0: z.number(), x1: z.number(), y1: z.number() }).nullish();
+const TWord = z.object({ text: z.string().optional(), bbox: TBox, symbols: z.array(z.object({ text: z.string().optional(), bbox: TBox })).nullish() });
+const TPage = z.object({
+  blocks: z
+    .array(z.object({ paragraphs: z.array(z.object({ lines: z.array(z.object({ words: z.array(TWord).nullish() })).nullish() })).nullish() }))
+    .nullish(),
 });
-const WordSchema = z.object({ symbols: z.array(SymbolSchema).optional(), boundingBox: Poly });
-const VisionResponse = z.object({
-  responses: z.array(
-    z.object({
-      error: z.object({ code: z.number().optional() }).optional(),
-      fullTextAnnotation: z
-        .object({
-          text: z.string().optional(),
-          pages: z
-            .array(
-              z.object({
-                width: z.number().optional(),
-                height: z.number().optional(),
-                blocks: z
-                  .array(z.object({ paragraphs: z.array(z.object({ words: z.array(WordSchema).optional() })).optional() }))
-                  .optional(),
-              }),
-            )
-            .optional(),
-        })
-        .optional(),
-    }),
-  ),
-});
+/** The part of a tesseract.js `recognize` result this adapter reads (`output: { blocks: true }`). */
+export type TessPage = z.infer<typeof TPage>;
 
-/** A box from vertices (a missing x or y is 0, per the API); null when there are no vertices. */
-function toBox(poly: z.infer<typeof Poly>): Box | null {
-  const vs = poly?.vertices ?? [];
-  if (vs.length === 0) return null;
-  const xs = vs.map((v) => v.x ?? 0);
-  const ys = vs.map((v) => v.y ?? 0);
-  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
-}
-
-function breakOf(type: string | undefined): OcrWord['breakAfter'] {
-  if (type === 'SPACE' || type === 'SURE_SPACE') return 'space';
-  if (type === 'EOL_SURE_SPACE' || type === 'LINE_BREAK' || type === 'HYPHEN') return 'line';
-  return 'none';
-}
-
-/** Error code of a per-image error entry, if any. */
-export function imageErrorCode(json: unknown): number | null {
-  const p = VisionResponse.safeParse(json);
-  return p.success ? (p.data.responses[0]?.error?.code ?? null) : null;
-}
+const validBox = (b: z.infer<typeof TBox>): Box | null => (b && b.x1 > b.x0 && b.y1 > b.y0 ? { x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 } : null);
 
 /**
- * Words with symbol boxes from `fullTextAnnotation`. Symbols and words without a box are
- * dropped (never given a made-up position). Throws OcrUnavailableError on an error entry or
- * an unexpected shape, with no response text in the message.
+ * Words with symbol boxes, in reading order. A word keeps tesseract's text. Its symbols are
+ * kept only when every one has a box and text and together they spell the word exactly;
+ * otherwise the word has no symbols, so a number in it is unreadable (parser.ts groupWords),
+ * never read with a character left out. Words without text or a box are dropped (never given
+ * a made-up position). The last word of a line breaks with `line`, the others with `space`.
+ * Throws OcrUnavailableError on an unexpected shape, with no content in the message.
  */
-export function parseVisionResponse(json: unknown): OcrResult {
-  const parsed = VisionResponse.safeParse(json);
+export function fromTesseract(page: unknown, size: { width: number; height: number } | null): OcrResult {
+  const parsed = TPage.safeParse(page);
   if (!parsed.success) throw new OcrUnavailableError('malformed');
-  const r = parsed.data.responses[0];
-  if (!r) throw new OcrUnavailableError('malformed');
-  if (r.error?.code === 3) throw new OcrUnavailableError('bad_image'); // INVALID_ARGUMENT: not a decodable image
-  if (r.error?.code) throw new OcrUnavailableError('http', `image error ${r.error.code}`);
   const words: OcrWord[] = [];
-  let width: number | null = null;
-  let height: number | null = null;
-  for (const page of r.fullTextAnnotation?.pages ?? []) {
-    width ??= page.width ?? null;
-    height ??= page.height ?? null;
-    for (const block of page.blocks ?? []) {
-      for (const para of block.paragraphs ?? []) {
-        for (const w of para.words ?? []) {
-          const box = toBox(w.boundingBox);
-          if (!box) continue;
+  for (const block of parsed.data.blocks ?? []) {
+    for (const para of block.paragraphs ?? []) {
+      for (const ln of para.lines ?? []) {
+        const lineWords: OcrWord[] = [];
+        for (const w of ln.words ?? []) {
+          const box = validBox(w.bbox);
+          if (!box || !w.text) continue;
           const raw = w.symbols ?? [];
-          const symbols = raw.flatMap((s) => {
-            const b = toBox(s.boundingBox);
-            return b ? [{ text: s.text ?? '', box: b }] : [];
+          const symbols = raw.flatMap((sy) => {
+            const b = validBox(sy.bbox);
+            return b && sy.text ? [{ text: sy.text, box: b }] : [];
           });
-          words.push({
-            text: symbols.map((s) => s.text).join(''),
-            box,
-            symbols,
-            breakAfter: breakOf(raw.at(-1)?.property?.detectedBreak?.type),
-          });
+          const whole = symbols.length === raw.length && symbols.map((sy) => sy.text).join('') === w.text;
+          lineWords.push({ text: w.text, box, symbols: whole ? symbols : [], breakAfter: 'space' });
         }
+        if (lineWords.length) lineWords[lineWords.length - 1]!.breakAfter = 'line';
+        words.push(...lineWords);
       }
     }
   }
-  return { text: r.fullTextAnnotation?.text ?? '', words, width, height };
+  return { text: words.map((w) => w.text).join(' '), words, width: size?.width ?? null, height: size?.height ?? null };
 }
 
 /** Map a pass-2 result from crop coordinates (scaled by `scale`) back to image coordinates. */
@@ -175,171 +154,220 @@ export function mapFromCrop(result: OcrResult, crop: Box, scale: number): OcrRes
   const m = (b: Box): Box => ({ x0: crop.x0 + b.x0 / scale, y0: crop.y0 + b.y0 / scale, x1: crop.x0 + b.x1 / scale, y1: crop.y0 + b.y1 / scale });
   return {
     text: result.text,
-    words: result.words.map((w) => ({ ...w, box: m(w.box), symbols: w.symbols.map((s) => ({ text: s.text, box: m(s.box) })) })),
+    words: result.words.map((w) => ({ ...w, box: m(w.box), symbols: w.symbols.map((sy) => ({ text: sy.text, box: m(sy.box) })) })),
     width: null,
     height: null,
   };
 }
 
-// ---- service-account auth (JWT bearer, RFC 7523) -------------------------------------
+// ---- engine ----------------------------------------------------------------------------
 
-const ServiceAccount = z.object({ client_email: z.string(), private_key: z.string(), token_uri: z.string().url().optional() });
-export type ServiceAccount = z.infer<typeof ServiceAccount>;
-
-/** Read the service-account file; errors never quote its contents. */
-export function loadServiceAccount(path: string): ServiceAccount {
-  try {
-    return ServiceAccount.parse(JSON.parse(readFileSync(path, 'utf8')));
-  } catch {
-    throw new Error('invalid service-account file');
-  }
+export interface RecognizeOptions {
+  /** Only these characters may be recognised. */
+  whitelist?: string;
+  /** Treat the image (or rectangle) as a single word. */
+  singleWord?: boolean;
+  /** Recognise only this region (image coordinates); results stay in image coordinates. */
+  rectangle?: Box;
+  /** Checked when the queued call starts: true skips it (DeadlineExceededError). */
+  expired?: () => boolean;
+  /** Milliseconds the call may still take when it starts (the check's deadline); the job limit applies too. */
+  remainingMs?: () => number;
 }
 
-const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
-
-/** A signed JWT assertion for the token endpoint. */
-export function signAssertion(sa: ServiceAccount, nowS: number): string {
-  const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const claims = b64url(
-    JSON.stringify({ iss: sa.client_email, scope: VISION_SCOPE, aud: sa.token_uri ?? TOKEN_URL, iat: nowS, exp: nowS + 3600 }),
-  );
-  const signer = createSign('RSA-SHA256');
-  signer.update(`${header}.${claims}`);
-  return `${header}.${claims}.${b64url(signer.sign(sa.private_key))}`;
+/** One OCR call on a grayscale PNG. The real one wraps a tesseract.js worker; tests pass a fake. */
+export interface Recognizer {
+  recognize(png: Uint8Array, o: RecognizeOptions): Promise<unknown>;
 }
 
-// ---- client --------------------------------------------------------------------------
+/** A call still running after this long is abandoned and its worker replaced (a hung or dead worker thread). */
+export const OCR_JOB_LIMIT_MS = 45_000;
 
-export interface VisionDeps {
-  serviceAccount: ServiceAccount;
-  fetch?: typeof fetch;
-  now?: () => number;
-  sleep?: (ms: number) => Promise<void>;
-}
-
-export interface Annotation {
-  result: OcrResult;
-  /** The raw response body, for dev fixtures only (T08). */
-  raw: unknown;
-}
-
-export function createVision(deps: VisionDeps) {
-  const doFetch = deps.fetch ?? fetch;
-  const now = deps.now ?? Date.now;
-  const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  let token: { value: string; expiresMs: number } | null = null;
-  let tokenInFlight: Promise<string> | null = null;
-
-  const signal = (deadlineMs: number) => AbortSignal.timeout(Math.max(1, Math.min(VISION_TIMEOUT_MS, deadlineMs - now())));
-
-  async function fetchToken(deadlineMs: number): Promise<string> {
-    let assertion: string;
-    try {
-      assertion = signAssertion(deps.serviceAccount, Math.floor(now() / 1000));
-    } catch {
-      throw new OcrUnavailableError('credentials', 'service-account key invalid');
-    }
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (now() >= deadlineMs) throw new DeadlineExceededError();
-      let res: Response;
-      try {
-        res = await doFetch(deps.serviceAccount.token_uri ?? TOKEN_URL, {
-          method: 'POST',
-          headers: { 'content-type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion }),
-          signal: signal(deadlineMs),
+/**
+ * A tesseract.js worker with the bundled model, created on first use and reused. Calls run
+ * one at a time (one worker, bounded memory); each call sets its own parameters. A call whose
+ * check has expired by the time its turn comes is skipped. Engine errors reject the call
+ * (an `errorHandler` is set: without one tesseract.js rethrows them as an uncaught exception
+ * that would end the process). A call over OCR_JOB_LIMIT_MS rejects and the worker is
+ * terminated, so the next call starts a new one.
+ */
+export function tesseractRecognizer(
+  langPath = TESSDATA_DIR,
+  jobLimitMs = OCR_JOB_LIMIT_MS,
+): Recognizer & { close(): Promise<void>; workersCreated(): number } {
+  let worker: Promise<Tesseract.Worker> | null = null;
+  let queue: Promise<unknown> = Promise.resolve();
+  let created = 0;
+  const getWorker = () => {
+    if (worker) return worker;
+    created += 1;
+    const p: Promise<Tesseract.Worker> = Tesseract.createWorker('eng', Tesseract.OEM.LSTM_ONLY, { langPath, cacheMethod: 'none', gzip: true, errorHandler: () => undefined }).then(
+      (w) => {
+        // An exception inside the worker thread arrives as 'error' on the Worker; unheard, it would end the process.
+        (w as unknown as { worker?: { on?: (e: string, f: () => void) => void } }).worker?.on?.('error', () => {
+          if (worker === p) worker = null;
         });
-      } catch {
-        continue;
-      }
-      if (res.status === 429 || res.status >= 500) {
-        await res.body?.cancel();
-        continue;
-      }
-      if (!res.ok) {
-        await res.body?.cancel();
-        throw new OcrUnavailableError('credentials', `token endpoint ${res.status}`);
-      }
-      const j = (await res.json().catch(() => ({}))) as { access_token?: string; expires_in?: number };
-      if (!j.access_token) throw new OcrUnavailableError('credentials', 'no access token');
-      token = { value: j.access_token, expiresMs: now() + (j.expires_in ?? 3600) * 1000 };
-      return token.value;
-    }
-    throw new OcrUnavailableError('http', 'token endpoint unavailable');
-  }
-
-  async function accessToken(deadlineMs: number): Promise<string> {
-    if (token && now() < token.expiresMs - 60_000) return token.value;
-    tokenInFlight ??= fetchToken(deadlineMs).finally(() => {
-      tokenInFlight = null;
-    });
-    return tokenInFlight;
-  }
-
-  /** TEXT_DETECTION on one image. One retry on network errors, 401 (fresh token), 429, 5xx and transient image errors. */
-  async function annotateRaw(image: Uint8Array, deadlineMs = Number.POSITIVE_INFINITY): Promise<Annotation> {
-    if (image.length > MAX_OCR_IMAGE_BYTES) throw new OcrUnavailableError('too_large');
-    const body = JSON.stringify({
-      requests: [{ image: { content: Buffer.from(image).toString('base64') }, features: [{ type: 'TEXT_DETECTION' }] }],
-    });
-    let last = 'network error';
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (now() >= deadlineMs) throw new DeadlineExceededError();
-      const bearer = await accessToken(deadlineMs); // credential errors are not retried
-      let res: Response;
-      try {
-        res = await doFetch(VISION_URL, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' },
-          body,
-          signal: signal(deadlineMs),
-        });
-      } catch {
-        last = 'network error';
-        continue;
-      }
-      if (res.status === 401) {
-        await res.body?.cancel();
-        token = null;
-        last = 'status 401';
-        continue;
-      }
-      if (res.status === 429 || res.status >= 500) {
-        await res.body?.cancel();
-        last = `status ${res.status}`;
-        if (res.status === 429 && now() + 500 < deadlineMs) await sleep(250 + Math.floor(Math.random() * 250));
-        continue;
-      }
-      if (!res.ok) {
-        await res.body?.cancel();
-        throw new OcrUnavailableError('http', `status ${res.status}`);
-      }
-      let raw: unknown;
-      try {
-        raw = await res.json();
-      } catch {
-        throw new OcrUnavailableError('malformed');
-      }
-      const code = imageErrorCode(raw);
-      if (code !== null && TRANSIENT_IMAGE_CODES.has(code)) {
-        last = `image error ${code}`;
-        continue;
-      }
-      return { result: parseVisionResponse(raw), raw };
-    }
-    throw new OcrUnavailableError('http', last);
-  }
-
+        return w;
+      },
+      (e: unknown) => {
+        if (worker === p) worker = null; // never clear a newer worker
+        throw e;
+      },
+    );
+    worker = p;
+    return p;
+  };
+  /** Drop the current worker after a failed or overlong call: the next call starts a new one. */
+  const replace = () => {
+    const dead = worker;
+    worker = null;
+    void dead?.then((w) => w.terminate()).catch(() => undefined);
+  };
   return {
-    annotateRaw,
-    async annotate(image: Uint8Array, deadlineMs?: number): Promise<OcrResult> {
-      return (await annotateRaw(image, deadlineMs)).result;
+    recognize(png, o) {
+      const run = async () => {
+        if (o.expired?.()) throw new DeadlineExceededError();
+        const job = (async () => {
+          const w = await getWorker();
+          await w.setParameters({
+            tessedit_char_whitelist: o.whitelist ?? '',
+            tessedit_pageseg_mode: o.singleWord ? Tesseract.PSM.SINGLE_WORD : Tesseract.PSM.AUTO,
+          });
+          const r = o.rectangle;
+          const options = r ? { rectangle: { left: r.x0, top: r.y0, width: r.x1 - r.x0, height: r.y1 - r.y0 } } : {};
+          return (await w.recognize(Buffer.from(png), options, { blocks: true, text: false })).data;
+        })();
+        let timer: NodeJS.Timeout | undefined;
+        const ms = Math.max(0, Math.min(jobLimitMs, o.remainingMs?.() ?? jobLimitMs));
+        const limit = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            replace();
+            reject(new Error('OCR call over the time limit'));
+          }, ms);
+        });
+        try {
+          return await Promise.race([job, limit]);
+        } catch (e) {
+          // Any engine failure (an aborted WebAssembly module included) retires the worker.
+          if (!(e instanceof Error && e.message === 'OCR call over the time limit')) replace();
+          throw e;
+        } finally {
+          clearTimeout(timer);
+          job.catch(() => undefined);
+        }
+      };
+      const p = queue.then(run, run);
+      queue = p.catch(() => undefined);
+      return p;
     },
+    async close() {
+      const w = worker;
+      worker = null;
+      if (w) await (await w).terminate();
+    },
+    workersCreated: () => created,
   };
 }
 
-export interface Vision {
-  annotate(image: Uint8Array, deadlineMs?: number): Promise<OcrResult>;
+export interface Ocr {
+  /** `pass: 2` marks the header crop: its number-shaped words must survive the numeric-whitelist veto. */
+  annotate(image: Uint8Array, deadlineMs?: number, opts?: { pass?: 1 | 2 }): Promise<OcrResult>;
+}
+
+/** The name callers use (`check.vision`, `twoPassOcr`), kept from the Cloud Vision adapter so they are unchanged. */
+export type Vision = Ocr;
+
+/**
+ * Number-shaped: only whitelist characters, with a digit and a number mark (`$1.2M`, `-4.26%`).
+ * Labels (`5m`, `24h`) and address fragments (`7xKq...3fPa`) have other letters and are left alone.
+ */
+export const VALUE_SHAPED = /^(?=.*[0-9])(?=.*[$%+.,\-\u2212\u2013\u2010\u2011\ufe63\uff0d])[0-9$%+.,KMB\-\u2212\u2013\u2010\u2011\ufe63\uff0d]+$/;
+
+/** The same word without symbols: a number in it is unreadable (parser.ts groupWords), its place on the page kept. */
+const vetoed = (w: OcrWord): OcrWord => ({ ...w, symbols: [] });
+
+const overlapArea = (a: Box, b: Box) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+const area = (b: Box) => (b.x1 - b.x0) * (b.y1 - b.y0);
+
+/** Most single-word re-reads per pass 2; number-shaped words beyond it are vetoed (bounded time). */
+export const MAX_REREADS = 16;
+
+/** The one whitelisted word over `w` (overlapping half the smaller box), or null when none or several. */
+function confirms(w: OcrWord, whitelisted: readonly OcrWord[]): boolean {
+  const over = whitelisted.filter((v) => overlapArea(v.box, w.box) >= 0.5 * Math.min(area(v.box), area(w.box)));
+  return over.length === 1 && over[0]!.text === w.text;
+}
+
+export function createTesseractOcr(deps: { recognizer: Recognizer; now?: () => number }): Ocr {
+  const now = deps.now ?? Date.now;
+  const call = async (png: Uint8Array, o: RecognizeOptions, deadlineMs: number, size: { width: number; height: number } | null) => {
+    if (now() >= deadlineMs) throw new DeadlineExceededError();
+    let page: unknown;
+    try {
+      page = await deps.recognizer.recognize(png, { ...o, expired: () => now() >= deadlineMs, remainingMs: () => deadlineMs - now() });
+    } catch (e) {
+      if (e instanceof DeadlineExceededError) throw e;
+      throw new OcrUnavailableError('engine');
+    }
+    if (now() >= deadlineMs) throw new DeadlineExceededError();
+    return fromTesseract(page, size);
+  };
+
+  return {
+    async annotate(image, deadlineMs = Number.POSITIVE_INFINITY, opts = {}) {
+      if (now() >= deadlineMs) throw new DeadlineExceededError();
+      let gray: Uint8Array;
+      let size: { width: number; height: number };
+      try {
+        const meta = await sharp(image, { limitInputPixels: false }).metadata();
+        if ((meta.width ?? 0) * (meta.height ?? 0) > OCR_MAX_PIXELS) throw new OcrUnavailableError('too_large');
+        // A pixel that is not fully opaque shows differently on different backgrounds, so what it
+        // "prints" is not defined: the image is refused (phone screenshots are opaque).
+        if (meta.hasAlpha) {
+          const { channels } = await sharp(image, { limitInputPixels: OCR_MAX_PIXELS, failOn: 'error' }).stats();
+          if (channels.at(-1)!.min < 255) throw new OcrUnavailableError('bad_image');
+        }
+        const { data, info } = await sharp(image, { limitInputPixels: OCR_MAX_PIXELS, failOn: 'error' }).removeAlpha().grayscale().toColourspace('b-w').png().toBuffer({ resolveWithObject: true });
+        gray = new Uint8Array(data);
+        size = { width: info.width, height: info.height };
+      } catch (e) {
+        if (e instanceof OcrUnavailableError) throw e;
+        throw new OcrUnavailableError('bad_image');
+      }
+      const result = await call(gray, {}, deadlineMs, size);
+      if (opts.pass !== 2 || !result.words.some((w) => VALUE_SHAPED.test(w.text))) return result;
+      // Pass 2's numeric-whitelist veto (Q42): the whitelist never supplies a reading, it can
+      // only take one away. A number-shaped word is kept when the whitelisted reading of the
+      // whole crop, or else of the word's own box as a single word, has exactly one word there
+      // with the same text; otherwise it is vetoed. A forced digit (a subscript or a letter read
+      // as a digit) then disagrees with the unrestricted reading instead of agreeing with a
+      // pass-1 misreading.
+      const page = (await call(gray, { whitelist: NUMERIC_WHITELIST }, deadlineMs, size)).words;
+      let rereads = 0;
+      const words: OcrWord[] = [];
+      for (const w of result.words) {
+        if (!VALUE_SHAPED.test(w.text) || confirms(w, page)) {
+          words.push(w);
+          continue;
+        }
+        if (rereads >= MAX_REREADS) {
+          words.push(vetoed(w));
+          continue;
+        }
+        rereads += 1;
+        const pad = 0.3 * (w.box.y1 - w.box.y0);
+        const rectangle = {
+          x0: Math.max(0, Math.floor(w.box.x0 - pad)),
+          y0: Math.max(0, Math.floor(w.box.y0 - pad)),
+          x1: Math.min(size.width, Math.ceil(w.box.x1 + pad)),
+          y1: Math.min(size.height, Math.ceil(w.box.y1 + pad)),
+        };
+        const again = (await call(gray, { whitelist: NUMERIC_WHITELIST, singleWord: true, rectangle }, deadlineMs, null)).words;
+        words.push(again.length === 1 && again[0]!.text === w.text ? w : vetoed(w));
+      }
+      return { ...result, words };
+    },
+  };
 }
 
 // ---- header crop -----------------------------------------------------------------------
@@ -364,9 +392,10 @@ const isPng = (b: Uint8Array) => b.length >= 8 && PNG_SIGNATURE.every((v, i) => 
 /**
  * JPEG and WebP crops with `sharp` (B2 addition, docs/decisions/2026-12-09.md): extract the
  * header box (floored start, ceiled end, clamped), scale with nearest neighbour, encode as
- * PNG for Vision. Inputs and outputs above 25 MP, and outputs above Vision's size limit, are
+ * PNG for OCR. Inputs and outputs above 25 MP, and outputs above MAX_OCR_IMAGE_BYTES, are
  * refused. An image whose orientation tag is not 1 is refused for pass 2 (its stored and
- * displayed coordinates may differ from Vision's); the tag is read only to refuse (Q29).
+ * displayed coordinates may differ from the pass-1 coordinates); the tag is read only to
+ * refuse (Q29).
  */
 export const sharpCropper: Cropper = {
   async cropAndScale(image, box, scale) {
@@ -423,17 +452,17 @@ export interface TwoPass {
 
 /**
  * Pass 1 on the whole image; `chooseHeader` (from the source parser) picks the header box;
- * pass 2 runs on a 2× crop of it. Pass-1 failures throw; a pass-2 failure is reported as a
+ * pass 2 runs on a 3× crop of it (numeric re-read, Q42). Pass-1 failures throw; a pass-2 failure is reported as a
  * status code, never as free text and never fabricated.
  */
 export async function twoPassOcr(
   image: Uint8Array,
-  vision: Vision,
+  ocr: Ocr,
   cropper: Cropper,
   chooseHeader: (pass1: OcrResult) => Box | null,
   deadlineMs = Number.POSITIVE_INFINITY,
 ): Promise<TwoPass> {
-  const pass1 = await vision.annotate(image, deadlineMs);
+  const pass1 = await ocr.annotate(image, deadlineMs, { pass: 1 });
   const wanted = chooseHeader(pass1);
   if (!wanted) return { pass1, pass2: null, pass2Status: 'no_header', headerBox: null };
   let crop: { bytes: Uint8Array; box: Box };
@@ -443,11 +472,11 @@ export async function twoPassOcr(
     return { pass1, pass2: null, pass2Status: 'crop_unavailable', headerBox: wanted };
   }
   try {
-    const pass2 = mapFromCrop(await vision.annotate(crop.bytes, deadlineMs), crop.box, HEADER_SCALE);
+    const pass2 = mapFromCrop(await ocr.annotate(crop.bytes, deadlineMs, { pass: 2 }), crop.box, HEADER_SCALE);
     return { pass1, pass2, pass2Status: 'read', headerBox: crop.box };
   } catch (e) {
     if (e instanceof DeadlineExceededError) return { pass1, pass2: null, pass2Status: 'timeout', headerBox: crop.box };
-    // The crop itself was refused by Vision (too large or not decodable): a property of this image, not an outage.
+    // The crop itself was refused (too large or not decodable): a property of this image, not an outage.
     if (e instanceof OcrUnavailableError && (e.code === 'too_large' || e.code === 'bad_image')) {
       return { pass1, pass2: null, pass2Status: 'crop_unavailable', headerBox: crop.box };
     }

@@ -2,20 +2,19 @@ import { serve } from '@hono/node-server';
 import { createCoinGecko } from './coingecko.ts';
 import { commitOf, loadEnv, loadMethodConfig } from './config.ts';
 import { getCheckById, openDb } from './db.ts';
-import { assertSharpPinned, createVision, imageCropper, loadServiceAccount, sharpInfo } from './ocr.ts';
+import { assertSharpPinned, assertTessdataPinned, createTesseractOcr, imageCropper, OCR_ENGINE, sharpInfo, tesseractRecognizer } from './ocr.ts';
 import { createSolana } from './receipts.ts';
 import { createApp } from './server.ts';
 import { PARSERS } from './sources/index.ts';
 
 const env = loadEnv();
 assertSharpPinned(); // the pinned native libvips, never the WebAssembly fallback
+assertTessdataPinned(); // the bundled OCR model, unchanged
 const db = openDb(env.DB_PATH);
 const cg = createCoinGecko({ apiKey: env.COINGECKO_API_KEY, baseUrl: env.COINGECKO_BASE_URL, db });
 const method = loadMethodConfig();
-// Without credentials the service still serves health, samples and receipts; checks answer 503.
-const vision = env.GOOGLE_APPLICATION_CREDENTIALS
-  ? createVision({ serviceAccount: loadServiceAccount(env.GOOGLE_APPLICATION_CREDENTIALS) })
-  : null;
+// tesseract.js with the bundled model: no credentials, no network (Q42).
+const vision = createTesseractOcr({ recognizer: tesseractRecognizer() });
 for (const id of env.SAMPLE_CHECK_IDS) {
   if (!getCheckById(db, id)) console.warn(`SAMPLE_CHECK_IDS: no stored check ${id}; /v1/samples skips it`);
 }
@@ -29,6 +28,7 @@ const app = createApp({
   cg,
   trustedProxyHops: env.TRUSTED_PROXY_HOPS,
   imageLibrary: sharpInfo(),
+  ocrEngine: OCR_ENGINE,
   sampleIds: env.SAMPLE_CHECK_IDS,
   solana: createSolana({ devnetUrl: env.SOLANA_DEVNET_RPC_URL, mainnetUrl: env.SOLANA_MAINNET_RPC_URL ?? null }),
   check: {

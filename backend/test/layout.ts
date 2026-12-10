@@ -1,6 +1,6 @@
 /**
  * Synthetic OCR layouts for parser and pipeline tests. These are NOT recorded screenshots:
- * they place words with per-character boxes the way Cloud Vision reports them, for a
+ * they place words with per-character boxes the way the OCR adapter reports them, for a
  * fictional source (`testsrc`). Real recorded fixtures go in test/fixtures/ocr/ (T08).
  */
 import type { Box, OcrResult, OcrSymbol, OcrWord } from '../src/ocr.ts';
@@ -78,52 +78,44 @@ export function shift(r: OcrResult, dx: number, dy: number): OcrResult {
   return { ...r, words: r.words.map((w) => ({ ...w, box: m(w.box), symbols: w.symbols.map((s) => ({ ...s, box: m(s.box) })) })) };
 }
 
-/**
- * A Cloud Vision `images:annotate` response body for these words, in the coordinates of
- * an image `scale` times larger and offset by `origin` (a header crop), so the real
- * `parseVisionResponse` and `mapFromCrop` are exercised.
- */
-export function visionJson(words: OcrWord[], o: { scale?: number; origin?: { x: number; y: number }; width?: number; height?: number } = {}) {
+/** Boxes of `words` in the coordinates of an image `scale` times larger, offset by `origin` (a header crop). */
+function scaleWords(words: OcrWord[], o: { scale?: number; origin?: { x: number; y: number } }): OcrWord[] {
   const s = o.scale ?? 1;
   const ox = o.origin?.x ?? 0;
   const oy = o.origin?.y ?? 0;
-  const poly = (b: Box) => {
-    const x0 = Math.round((b.x0 - ox) * s);
-    const y0 = Math.round((b.y0 - oy) * s);
-    const x1 = Math.round((b.x1 - ox) * s);
-    const y1 = Math.round((b.y1 - oy) * s);
-    return { vertices: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] };
-  };
-  const brk = { none: undefined, space: 'SPACE', line: 'EOL_SURE_SPACE' } as const;
+  const m = (b: Box): Box => ({ x0: Math.round((b.x0 - ox) * s), y0: Math.round((b.y0 - oy) * s), x1: Math.round((b.x1 - ox) * s), y1: Math.round((b.y1 - oy) * s) });
+  return words.map((w) => ({ ...w, box: m(w.box), symbols: w.symbols.map((sy) => ({ text: sy.text, box: m(sy.box) })) }));
+}
+
+/**
+ * A tesseract.js `recognize` result (`blocks` output) for these words, in the coordinates of
+ * an image `scale` times larger and offset by `origin`, so the real `fromTesseract` and
+ * `mapFromCrop` are exercised. A word breaking with `line` ends a tesseract line.
+ */
+export function tesseractPage(words: OcrWord[], o: { scale?: number; origin?: { x: number; y: number } } = {}) {
+  const lines: OcrWord[][] = [[]];
+  for (const w of scaleWords(words, o)) {
+    lines.at(-1)!.push(w);
+    if (w.breakAfter === 'line') lines.push([]);
+  }
+  const bbox = (b: Box) => ({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1 });
   return {
-    responses: [
+    blocks: [
       {
-        fullTextAnnotation: {
-          text: words.map((w) => w.text).join(' '),
-          pages: [
-            {
-              width: o.width ?? 1080,
-              height: o.height ?? 2400,
-              blocks: [
-                {
-                  paragraphs: [
-                    {
-                      words: words.map((w) => ({
-                        boundingBox: poly(w.box),
-                        symbols: w.symbols.map((sym, i) => ({
-                          text: sym.text,
-                          boundingBox: poly(sym.box),
-                          ...(i === w.symbols.length - 1 && brk[w.breakAfter] ? { property: { detectedBreak: { type: brk[w.breakAfter] } } } : {}),
-                        })),
-                      })),
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
+        paragraphs: [
+          {
+            lines: lines
+              .filter((l) => l.length)
+              .map((l) => ({ words: l.map((w) => ({ text: w.text, bbox: bbox(w.box), symbols: w.symbols.map((sy) => ({ text: sy.text, bbox: bbox(sy.box) })) })) })),
+          },
+        ],
       },
     ],
   };
+}
+
+/** An OcrResult of these words in crop coordinates (what a recorded pass-2 file holds). */
+export function toCropCoords(words: OcrWord[], o: { scale: number; origin: { x: number; y: number } }): OcrResult {
+  const ws = scaleWords(words, o);
+  return { text: ws.map((w) => w.text).join(' '), words: ws, width: null, height: null };
 }

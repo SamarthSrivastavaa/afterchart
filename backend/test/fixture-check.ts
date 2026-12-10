@@ -10,7 +10,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { z } from 'zod';
-import { mapFromCrop, parseVisionResponse, type Box, type OcrResult } from '../src/ocr.ts';
+import { mapFromCrop, type Box, type OcrResult } from '../src/ocr.ts';
 import { detectSource } from '../src/sources/index.ts';
 import { makeParser, NUMBER_KEYS, type SourceSpec } from '../src/sources/parser.ts';
 
@@ -35,13 +35,28 @@ export const LabelsSchema = z.strictObject({
 export type Labels = z.infer<typeof LabelsSchema>;
 
 const BoxSchema = z.object({ x0: z.number(), y0: z.number(), x1: z.number(), y1: z.number() });
+/** An OCR result exactly as the engine returned it (ocr.ts `OcrResult`, Q42). */
+export const OcrResultSchema = z.object({
+  text: z.string(),
+  words: z.array(
+    z.object({
+      text: z.string(),
+      box: BoxSchema,
+      symbols: z.array(z.object({ text: z.string(), box: BoxSchema })),
+      breakAfter: z.enum(['none', 'space', 'line']),
+    }),
+  ),
+  width: z.number().nullable(),
+  height: z.number().nullable(),
+});
 export const Pass2File = z.union([
   z.object({
-    /** The header box the parser chose (what the stale check compares); older files have only crop_box. */
+    /** The header box the parser chose (what the stale check compares). */
     header_box: BoxSchema.optional(),
     crop_box: BoxSchema,
     scale: z.number().positive(),
-    raw: z.unknown(),
+    /** Pass 2 as the engine returned it, in crop coordinates (numeric re-read included). */
+    result: OcrResultSchema,
   }),
   /** This image cannot have the crop (production's crop_unavailable): parsed with no pass 2, as production does. */
   z.object({ header_box: BoxSchema, status: z.literal('crop_unavailable') }),
@@ -71,8 +86,8 @@ export function loadFixtures(dir: string): FixtureCase[] {
       return {
         name,
         labels: LabelsSchema.parse(read('.labels.json')),
-        pass1: parseVisionResponse(read('.pass1.json')),
-        pass2: p2 && 'raw' in p2 ? mapFromCrop(parseVisionResponse(p2.raw), p2.crop_box, p2.scale) : null,
+        pass1: OcrResultSchema.parse(read('.pass1.json')),
+        pass2: p2 && 'result' in p2 ? mapFromCrop(p2.result, p2.crop_box, p2.scale) : null,
         pass2Box: p2 ? (p2.header_box ?? ('crop_box' in p2 ? p2.crop_box : null)) : null,
         cropUnavailable: p2 !== null && 'status' in p2,
       };

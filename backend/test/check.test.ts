@@ -6,7 +6,7 @@ import { createCoinGecko } from '../src/coingecko.ts';
 import { loadMethodConfig } from '../src/config.ts';
 import { DeadlineExceededError } from '../src/errors.ts';
 import { parsePrinted } from '../src/intervals.ts';
-import { OcrUnavailableError, parseVisionResponse, unavailableCropper, type Cropper, type OcrResult, type Vision } from '../src/ocr.ts';
+import { OcrUnavailableError, unavailableCropper, type Cropper, type OcrResult, type Vision } from '../src/ocr.ts';
 import { createApp, imageKind } from '../src/server.ts';
 import { ABSENT_NUMBER, ABSENT_TEXT, type Extraction, type NumberField, type SourceParser } from '../src/sources/types.ts';
 import { fakeFetch, manualClock, memDb, type FakeReply } from './helpers.ts';
@@ -24,7 +24,7 @@ function field(raw: string, kind: 'level' | 'change', agreement: NumberField['pa
   return { raw, value: p.value, interval: p.interval, decimals: p.decimals, notation: p.notation, box: null, pass_agreement: agreement, status: 'read' };
 }
 
-function testParser(printed: Partial<Record<'price' | 'm5' | 'h1', string>>, tickerStatus: 'read' | 'unreadable' = 'read'): SourceParser {
+function testParser(printed: Partial<Record<'price' | 'm5' | 'h1' | 'h6' | 'h24', string>>, tickerStatus: 'read' | 'unreadable' = 'read'): SourceParser {
   return {
     id: 'testsrc',
     anchors: ['TESTSRC'],
@@ -39,14 +39,14 @@ function testParser(printed: Partial<Record<'price' | 'm5' | 'h1', string>>, tic
       market_cap_usd: ABSENT_NUMBER,
       change_m5: printed.m5 ? field(printed.m5, 'change') : ABSENT_NUMBER,
       change_h1: printed.h1 ? field(printed.h1, 'change') : ABSENT_NUMBER,
-      change_h6: ABSENT_NUMBER,
-      change_h24: ABSENT_NUMBER,
+      change_h6: printed.h6 ? field(printed.h6, 'change') : ABSENT_NUMBER,
+      change_h24: printed.h24 ? field(printed.h24, 'change') : ABSENT_NUMBER,
     }),
   };
 }
 const spikeParser = () => testParser({ price: '$2.000', m5: '+100.0%', h1: '+100.0%' });
 
-const ocrWith = (text: string): Vision => ({ annotate: async () => parseVisionResponse({ responses: [{ fullTextAnnotation: { text, pages: [] } }] }) as OcrResult });
+const ocrWith = (text: string): Vision => ({ annotate: async (): Promise<OcrResult> => ({ text, words: [], width: null, height: null }) });
 const sameBytes: Cropper = { cropAndScale: async (img, box) => ({ bytes: img, box }) };
 
 interface SetupOpts {
@@ -234,7 +234,7 @@ describe("CAN'T DATE and data failures (Q19)", () => {
 describe('service failures are not results', () => {
   it('503 when OCR is not configured or fails; 504 when OCR runs past the deadline', async () => {
     expect((await json(await upload(setup({ parser: spikeParser(), vision: null }).app))).error).toBe('ocr_unavailable');
-    const failing: Vision = { annotate: async () => { throw new OcrUnavailableError('http'); } };
+    const failing: Vision = { annotate: async () => { throw new OcrUnavailableError('engine'); } };
     expect((await upload(setup({ parser: spikeParser(), vision: failing }).app)).status).toBe(503);
     const slow: Vision = { annotate: async () => { throw new DeadlineExceededError(); } };
     const r = await upload(setup({ parser: spikeParser(), vision: slow }).app);
@@ -243,7 +243,7 @@ describe('service failures are not results', () => {
   });
 
   it("a second OCR pass lost to the deadline or an outage is 504/503, never a cached CAN'T DATE", async () => {
-    for (const [err, status] of [[new DeadlineExceededError(), 504], [new OcrUnavailableError('http'), 503]] as const) {
+    for (const [err, status] of [[new DeadlineExceededError(), 504], [new OcrUnavailableError('engine'), 503]] as const) {
       let n = 0;
       const second: Vision = {
         annotate: async () => {
@@ -395,12 +395,20 @@ describe('T20 hardening', () => {
     expect(r.bundle.server_ms).toBeUndefined();
     expect(sha(canonicalJson(r.bundle))).toBe(r.bundle_hash);
     expect((await json(await s.app.request(`/v1/checks/${r.id}`))).server_ms).toBeUndefined();
-    const down: Vision = { annotate: async () => { throw new OcrUnavailableError('http'); } };
+    const down: Vision = { annotate: async () => { throw new OcrUnavailableError('engine'); } };
     expect(typeof (await json(await upload(setup({ parser: spikeParser(), vision: down }).app))).server_ms).toBe('number');
   });
 
-  it('a file Vision cannot decode answers 422 unreadable_image, not cached', async () => {
-    const bad: Vision = { annotate: async () => parseVisionResponse({ responses: [{ error: { code: 3 } }] }) };
+  it('an image over the OCR pixel cap answers 413 too_large, not cached', async () => {
+    const big: Vision = { annotate: async () => { throw new OcrUnavailableError('too_large'); } };
+    const { app } = setup({ parser: spikeParser(), vision: big });
+    const res = await upload(app);
+    expect(res.status).toBe(413);
+    expect(await json(res)).toMatchObject({ error: 'too_large', message: 'Images up to 8 MB and 10 megapixels.' });
+  });
+
+  it('a file OCR cannot decode answers 422 unreadable_image, not cached', async () => {
+    const bad: Vision = { annotate: async () => { throw new OcrUnavailableError('bad_image'); } };
     const s = setup({ parser: spikeParser(), vision: bad });
     const res = await upload(s.app);
     expect(res.status).toBe(422);

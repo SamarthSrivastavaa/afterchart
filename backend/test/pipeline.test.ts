@@ -1,27 +1,26 @@
 /**
  * Full pipeline through POST /v1/checks with the real OCR client and parser framework:
- * Vision JSON (synthetic, in the recorded format) → createVision → twoPassOcr with the real
- * image cropper → spec-built parser → candidates → matching → AFTER → evidence bundle.
+ * tesseract-shaped output (synthetic) → createTesseractOcr (grayscale, numeric re-read) →
+ * twoPassOcr with the real image cropper → spec-built parser → candidates → matching →
+ * AFTER → evidence bundle.
  * The source is the fictional `testsrc`; CoinGecko is the synthetic market of market.ts.
  */
-import { createHash, generateKeyPairSync } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { canonicalJson } from '../src/bundle.ts';
 import { createCoinGecko } from '../src/coingecko.ts';
 import { loadMethodConfig } from '../src/config.ts';
-import { createVision, imageCropper, type Box, type OcrResult } from '../src/ocr.ts';
+import { createTesseractOcr, imageCropper, type Box, type OcrResult, type Recognizer } from '../src/ocr.ts';
 import { createApp } from '../src/server.ts';
 import { PARSERS } from '../src/sources/index.ts';
 import { makeParser } from '../src/sources/parser.ts';
-import { fakeFetch, manualClock, memDb, type FakeReply } from './helpers.ts';
-import { retext, visionJson, within } from './layout.ts';
+import { fakeFetch, manualClock, memDb } from './helpers.ts';
+import { retext, tesseractPage, within } from './layout.ts';
 import { cgRoute, DAY0, market, SPIKE } from './market.ts';
 import { screen, SPEC } from './testsrc.ts';
 
 const NOW_MS = Date.UTC(2026, 11, 8, 0, 0, 0);
-const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const sa = { client_email: 'ocr@test.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 
 /** What the spike minute shows on the fictional source: price 2, up 100% over every horizon. */
@@ -47,15 +46,22 @@ function setup(o: Opts = {}) {
   const pass1 = o.pass1 ?? SPIKE_SCREEN();
   const pass2 = o.pass2 ?? pass1;
   const crops: Box[] = [];
-  let visionCalls = 0;
-  const visionFetch = fakeFetch((u): FakeReply => {
-    if (u.hostname === 'oauth2.googleapis.com') return { status: 200, body: { access_token: 'tok', expires_in: 3600 } };
-    visionCalls++;
-    if (visionCalls === 1) return { status: 200, body: visionJson(pass1.words) };
-    const crop = crops.at(-1)!;
-    return { status: 200, body: visionJson(within(pass2, crop).words, { scale: 2, origin: { x: crop.x0, y: crop.y0 } }) };
-  });
-  const vision = createVision({ serviceAccount: sa, fetch: visionFetch.fetch, now: clock.now, sleep: clock.sleep });
+  // Page calls (no rectangle): the first is pass 1, the next ones the 3× header crop (unrestricted,
+  // then whitelisted). A rectangle call (pass-2 single-word veto re-read) returns the crop's words inside it.
+  let pages = 0;
+  const recognizer: Recognizer = {
+    async recognize(_png, o) {
+      const crop = crops.at(-1);
+      if (!o.rectangle) {
+        pages++;
+        return pages === 1 ? tesseractPage(pass1.words) : tesseractPage(within(pass2, crop!).words, { scale: 3, origin: { x: crop!.x0, y: crop!.y0 } });
+      }
+      const r = o.rectangle;
+      const inCrop = within(pass2, { x0: crop!.x0 + r.x0 / 3, y0: crop!.y0 + r.y0 / 3, x1: crop!.x0 + r.x1 / 3, y1: crop!.y0 + r.y1 / 3 });
+      return tesseractPage(inCrop.words, { scale: 3, origin: { x: crop!.x0, y: crop!.y0 } });
+    },
+  };
+  const vision = createTesseractOcr({ recognizer, now: clock.now });
   const method = loadMethodConfig();
   let n = 0;
   const app = createApp({
@@ -89,7 +95,7 @@ function setup(o: Opts = {}) {
     return { status: res.status, body: (await res.json()) as Record<string, any> };
   };
   const cgDataCalls = () => cgFetch.requests.filter((q) => !q.url.pathname.endsWith('/key')).length;
-  return { upload, crops, visionCalls: () => visionCalls, cgDataCalls };
+  return { upload, crops, ocrPages: () => pages, cgDataCalls };
 }
 
 describe('pipeline: screenshot → OCR → parse → candidates → match → AFTER → bundle', () => {
@@ -107,12 +113,12 @@ describe('pipeline: screenshot → OCR → parse → candidates → match → AF
     expect(r.bundle.ocr.header_box).toEqual(s.crops[0]);
     expect(r.bundle.after.then.price).toBe(2);
     expect(sha(canonicalJson(r.bundle))).toBe(r.bundle_hash);
-    expect(s.visionCalls()).toBe(2);
+    expect(s.ocrPages()).toBe(3); // pass 1, the crop, the crop with the numeric whitelist (veto)
     // the same image again: a cache hit, no OCR or data calls
     const before = s.cgDataCalls();
     const again = await s.upload();
     expect(again.body).toMatchObject({ id: r.id, cached: true, bundle_hash: r.bundle_hash });
-    expect(s.visionCalls()).toBe(2);
+    expect(s.ocrPages()).toBe(3);
     expect(s.cgDataCalls()).toBe(before);
   });
 
@@ -149,7 +155,7 @@ describe('pipeline: screenshot → OCR → parse → candidates → match → AF
     const s = setup({ pass1: p1 });
     const { body: r } = await s.upload();
     expect(r).toMatchObject({ state: 'CANT_DATE', reason: 'unsupported_source', source: null });
-    expect(s.visionCalls()).toBe(1);
+    expect(s.ocrPages()).toBe(1);
     expect(s.crops).toEqual([]);
   });
 

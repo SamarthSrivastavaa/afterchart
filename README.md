@@ -47,7 +47,7 @@ Every answer is one of three states:
 ```mermaid
 flowchart LR
   A[Share sheet / gallery / sample] --> B[POST /v1/checks]
-  B --> C[Cloud Vision OCR x2]
+  B --> C[tesseract.js OCR x2]
   C --> D[Source parser -> fields as intervals]
   D -->|unsupported or <3 constraints| X[CAN'T DATE + reason]
   D --> E[CoinGecko pool search + filters]
@@ -147,7 +147,7 @@ Verify any receipt yourself: `npx tsx scripts/verify-receipt.ts <backend URL> <h
 - **APK:** [release URL]. Check it: `sha256sum -c afterchart-v<version>.apk.sha256` (macOS: `shasum -a 256 -c afterchart-v<version>.apk.sha256`), then `apksigner verify --print-certs afterchart-v<version>.apk` (release certificate SHA-256 [digest]). On Windows, `scripts/release/verify-apk.ps1` does both.
 - **Setup:** Node 22.18 or later. From the repo root: `npm install; cd backend; npm install; cd ..` (the root install provides `tsx` for the benchmark and receipt scripts).
 - **Build from source:** JDK [17], Android SDK [version]. In `app/`, run `npm install` and `npx expo prebuild`, then `cd android; ./gradlew assembleRelease`. The signed release is built by `scripts/release/build-release.ps1`.
-- **Backend:** copy the root `.env.example` to `backend/.env` and fill in your own CoinGecko key, Cloud Vision credentials path and RPC URL, then `cd backend; npm start`. Tests: `npm test`.
+- **Backend:** copy the root `.env.example` to `backend/.env` and fill in your own CoinGecko key and RPC URL (OCR runs locally with tesseract.js and its bundled English model; no credentials), then `cd backend; npm start`. Tests: `npm test`.
 - **Benchmark:** the dev captures are not published. To re-score the published test run from its files: [command with `--score-only`, after T42].
 
 ## Security, privacy, limitations, known issues

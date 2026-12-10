@@ -15,7 +15,7 @@ One-time setup, from the repo root: `npm install; cd backend; npm install; cd ..
 - Dev benchmark: `npx tsx benchmark/runner/run.ts --set dev --api http://localhost:8787`
 - Dev manifest pool check (T04): `npx tsx scripts/check-manifest-pools.ts benchmark/dev/manifest.csv` (needs `COINGECKO_API_KEY`)
 - Mini matching experiment (T05): `npx tsx scripts/mini-match/run.ts` (needs `COINGECKO_API_KEY`; cases in `scripts/mini-match/cases/`)
-- Dev OCR fixtures (T08): `npx tsx scripts/ocr-dev.ts benchmark/dev` (needs `GOOGLE_APPLICATION_CREDENTIALS`)
+- Dev OCR fixtures (T08): `npx tsx scripts/ocr-dev.ts benchmark/dev` (offline: tesseract.js with the bundled model in `backend/tessdata/`)
 - Verify a receipt (T33): `npx tsx scripts/verify-receipt.ts <backend URL> <hash> [--tx <signature>]`
 - Calibration (T14): `npx tsx scripts/calibrate/run.ts --run benchmark/results/dev/<timestamp> [--write]` (needs `COINGECKO_API_KEY`)
 - Dry run (T16): `npx tsx benchmark/runner/run.ts --set dev --api <URL> --first 20 --dryrun` (backend with an empty database)
@@ -31,6 +31,22 @@ Also add the load test to that list:
 ```markdown
 - Load test (T34): `npx tsx scripts/load-test.ts --api <backend URL>` (dev images only; see Q28 for the per-client limit)
 ```
+
+## "Rules" section: OCR engine (Dec 10, Q42)
+
+Cloud Vision was replaced by tesseract.js (no Google Cloud billing). Replace:
+
+```markdown
+- No language model in extraction or matching. Cloud Vision OCR + deterministic per-source parsers only. A parser returns null rather than guess.
+```
+
+with:
+
+```markdown
+- No language model in extraction or matching. tesseract.js OCR (bundled `eng` model) + deterministic per-source parsers only. A parser returns null rather than guess.
+```
+
+The freeze line below should then also name `backend/tessdata/` and the `tesseract.js` version.
 
 ## "Rules" section: one line to replace
 

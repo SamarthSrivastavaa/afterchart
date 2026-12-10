@@ -22,8 +22,21 @@ Render Starter web service with a persistent disk (PLAN.md B2, B4).
    - `TRUSTED_PROXY_HOPS=1` (proxies that append to X-Forwarded-For; see the check below)
    - `SOLANA_DEVNET_RPC_URL`, `SOLANA_MAINNET_RPC_URL`
    - `SAMPLE_CHECK_IDS` (later, T25): the three sample check ids, comma-separated, in display order. Unset, `/v1/samples` returns an empty list.
-5. **Secret Files** → add `vision.json` with the Google service-account JSON, then set `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vision.json`.
+5. No OCR credentials: OCR is tesseract.js with the English model bundled in `backend/tessdata/` (checked against its SHA-256 at startup; `/health` shows `ocr_engine`). Allow for its memory: one OCR worker per instance (see "Memory" below).
 6. Deploy.
+
+## Memory (measured Dec 10, decide the plan at deploy)
+
+Peak RSS of whole checks (real tesseract OCR, both passes, then matching and AFTER on a synthetic market), measured on the dev machine (Windows, Node 24.15; Linux on Render will differ somewhat):
+
+| Image | Peak RSS |
+| --- | --- |
+| Phone screenshot, 1080×2340 (2.5 MP), 12 checks in a row | 245 MB, flat after the first round |
+| 10 MP | 380 MB |
+| 22.7 MP (near the 25 MP OCR cap) | 551 MB |
+
+512 MB is enough for phone screenshots, not for 25 MP images: tesseract's WebAssembly memory grows with the image and is not given back. OCR now reads at most 10 MP (`OCR_MAX_PIXELS` in `src/ocr.ts`; larger answers 413), which fits 512 MB. Seeker screenshots are about 2.6 MP. Raising the cap needs a plan with at least 1 GB. Re-measure: `npx tsx scripts/measure-rss.ts benchmark/dev/survey 4` (dev images only; the large-image rows used the GMGN screenshot upscaled 2× and 3×).
+
 
 ## Check (T07 acceptance)
 

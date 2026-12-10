@@ -95,6 +95,8 @@ export interface AppDeps {
   trustedProxyHops?: number;
   /** The image library actually loaded (shown by /health). */
   imageLibrary?: { sharp: string; vips: string; native: boolean };
+  /** The OCR engine and model (Q42). */
+  ocrEngine?: { engine: string; version: string; model: string; model_sha256: string };
   /** Devnet and mainnet RPC access for receipts; null when not configured. */
   solana: Solana | null;
   /** Check ids of the saved samples, in display order (SAMPLE_CHECK_IDS; PLACEHOLDER(T25): none yet). */
@@ -138,6 +140,7 @@ export function createApp(deps: AppDeps) {
       method_version: version,
       config_sha256: deps.method.sha256,
       image_library: deps.imageLibrary ?? null,
+      ocr_engine: deps.ocrEngine ?? null,
       // Only when a test flag is on (never on the service the benchmark runs against).
       ...(deps.check.testDataTimeout ? { test_flags: { data_timeout: true } } : {}),
     }),
@@ -229,8 +232,9 @@ export function createApp(deps: AppDeps) {
           ocr_unavailable: 'Text recognition is unavailable right now. Try again later.',
           data_timeout: 'The data took too long. Try again.',
           unreadable_image: 'This file could not be read as an image.',
+          too_large: 'Images up to 8 MB and 10 megapixels.',
         };
-        return c.json({ error: e.code, message: messages[e.code], server_ms: now() - received }, e.status as 422 | 503 | 504);
+        return c.json({ error: e.code, message: messages[e.code], server_ms: now() - received }, e.status as 413 | 422 | 503 | 504);
       }
       throw e;
     }

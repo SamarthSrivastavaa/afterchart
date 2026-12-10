@@ -20,8 +20,6 @@ const EnvSchema = z.object({
   TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
   /** Refuse new uncached checks below this many remaining credits (B4). */
   CREDIT_FLOOR: z.coerce.number().int().nonnegative().default(50_000),
-  /** Path to the Google service-account JSON for Cloud Vision (outside the repo). */
-  GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
   /** Devnet RPC for receipts and the blockhash proxy. */
   SOLANA_DEVNET_RPC_URL: z.string().url().default('https://api.devnet.solana.com'),
   /** Keyed mainnet RPC for the read-only Genesis Token check. */

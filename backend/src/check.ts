@@ -69,7 +69,7 @@ export interface CheckResult {
 
 /** Why no result could be produced (not a CAN'T DATE: the service itself failed). */
 export class CheckError extends Error {
-  readonly code: 'ocr_unavailable' | 'credit_floor' | 'data_timeout' | 'unreadable_image';
+  readonly code: 'ocr_unavailable' | 'credit_floor' | 'data_timeout' | 'unreadable_image' | 'too_large';
   readonly status: number;
   constructor(code: CheckError['code'], status: number) {
     super(code);
@@ -261,6 +261,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
   } catch (e) {
     if (e instanceof DeadlineExceededError) throw new CheckError('data_timeout', 504);
     if (e instanceof OcrUnavailableError && e.code === 'bad_image') throw new CheckError('unreadable_image', 422);
+    if (e instanceof OcrUnavailableError && e.code === 'too_large') throw new CheckError('too_large', 413);
     throw new CheckError('ocr_unavailable', 503);
   }
   // A second pass lost to the deadline or an outage is a service failure, not a result:

@@ -13,7 +13,7 @@ import type { Box, OcrResult } from '../src/ocr.ts';
 import { detectSource } from '../src/sources/index.ts';
 import { groupWords, makeParser, symbolText, union, validateSpec } from '../src/sources/parser.ts';
 import { checkCase, loadFixtures, readCount, type Labels } from './fixture-check.ts';
-import { line, ocr, retext, shift, visionJson, within, word } from './layout.ts';
+import { line, ocr, retext, shift, toCropCoords, within, word } from './layout.ts';
 import { screen, SPEC } from './testsrc.ts';
 
 const parser = makeParser(SPEC);
@@ -314,18 +314,18 @@ describe('recorded-fixture check (T09 acceptance tool) on a synthetic fixture in
     const dir = mkdtempSync(join(tmpdir(), 'ac-fixture-'));
     const s = screen();
     const crop = (o.crop ?? ((b) => b))(parser.headerBox(s)!);
-    writeFileSync(join(dir, 'cap-01.png.pass1.json'), JSON.stringify(visionJson(s.words)));
+    writeFileSync(join(dir, 'cap-01.png.pass1.json'), JSON.stringify(s));
     if (o.unavailable) {
       writeFileSync(join(dir, 'cap-01.png.pass2.json'), JSON.stringify({ header_box: crop, status: 'crop_unavailable' }));
     } else if (o.pass2 !== false) {
-      writeFileSync(join(dir, 'cap-01.png.pass2.json'), JSON.stringify({ crop_box: crop, scale: 2, raw: visionJson(within(s, crop).words, { scale: 2, origin: { x: crop.x0, y: crop.y0 } }) }));
+      writeFileSync(join(dir, 'cap-01.png.pass2.json'), JSON.stringify({ crop_box: crop, scale: 3, result: toCropCoords(within(s, crop).words, { scale: 3, origin: { x: crop.x0, y: crop.y0 } }) }));
     }
     writeFileSync(join(dir, 'cap-01.png.labels.json'), JSON.stringify(labels));
     return dir;
   }
   const check = (labels: Labels, o?: Parameters<typeof writeFixture>[1], specs = [SPEC]) => checkCase(loadFixtures(writeFixture(labels, o))[0]!, specs);
 
-  it('passes when every read value equals its label, through parseVisionResponse and mapFromCrop', () => {
+  it('passes when every read value equals its label, through the recorded format and mapFromCrop', () => {
     const [c] = loadFixtures(writeFixture(LABELS));
     expect(readCount(c!, [SPEC])).toBe(6);
     expect(checkCase(c!, [SPEC])).toEqual({ problems: [], warnings: [] });
@@ -548,3 +548,4 @@ describe('a printed clock is never read (Q41)', () => {
     expect(read(priceLine('13:15', [])).price_usd.status).toBe('unreadable');
   });
 });
+

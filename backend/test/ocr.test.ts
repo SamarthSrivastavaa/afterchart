@@ -1,81 +1,80 @@
-import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { deflateSync, crc32 } from 'node:zlib';
 import fc from 'fast-check';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { DeadlineExceededError } from '../src/errors.ts';
 import {
+  HEADER_SCALE,
   MAX_OCR_IMAGE_BYTES,
+  MAX_REREADS,
+  NUMERIC_WHITELIST,
   OcrUnavailableError,
   SHARP_EXPECTED,
+  TESSDATA_DIR,
   assertSharpPinned,
+  assertTessdataPinned,
+  createTesseractOcr,
+  fromTesseract,
   imageCropper,
+  mapFromCrop,
+  pngCropper,
   sharpCropper,
   sharpInfo,
-  VISION_URL,
-  createVision,
-  loadServiceAccount,
-  mapFromCrop,
-  parseVisionResponse,
-  pngCropper,
-  signAssertion,
   twoPassOcr,
   unavailableCropper,
+  VALUE_SHAPED,
   type OcrResult,
+  type RecognizeOptions,
+  type Recognizer,
   type Vision,
 } from '../src/ocr.ts';
 import { cropScalePng, decodePng } from '../src/png.ts';
-import { fakeFetch, manualClock, type FakeReply } from './helpers.ts';
+import { groupWords } from '../src/sources/parser.ts';
+import { manualClock } from './helpers.ts';
+import { line, tesseractPage, word as lword } from './layout.ts';
 
-// A throwaway key generated per test run; no real credentials are involved.
-const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-const sa = { client_email: 'ocr@test.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString() };
-
-const poly = (x0: number, y0: number, x1: number, y1: number) => ({ vertices: [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }] });
-const word = (chars: string, x: number, y: number, brk?: string) => ({
-  boundingBox: poly(x, y, x + chars.length * 10, y + 20),
-  symbols: [...chars].map((ch, i) => ({
-    text: ch,
-    boundingBox: poly(x + i * 10, y, x + i * 10 + 10, y + 20),
-    ...(brk && i === chars.length - 1 ? { property: { detectedBreak: { type: brk } } } : {}),
-  })),
+const tword = (text: string, x: number, y: number) => ({
+  text,
+  bbox: { x0: x, y0: y, x1: x + text.length * 10, y1: y + 20 },
+  symbols: [...text].map((ch, i) => ({ text: ch, bbox: { x0: x + i * 10, y0: y, x1: x + i * 10 + 10, y1: y + 20 } })),
 });
-const visionBody = (blocks: Array<Array<ReturnType<typeof word>>>) => ({
-  responses: [{ fullTextAnnotation: { text: 'PRICE $1.23', pages: [{ width: 1080, height: 2400, blocks: blocks.map((words) => ({ paragraphs: [{ words }] })) }] } }],
-});
+const page = (lines: Array<Array<{ text: string; bbox: unknown; symbols: unknown[] }>>) => ({ blocks: [{ paragraphs: [{ lines: lines.map((words) => ({ words })) }] }] });
 
-describe('parseVisionResponse', () => {
-  it('reads words, symbol boxes, breaks and page size, in block order', () => {
-    const r = parseVisionResponse(visionBody([[word('PRICE', 10, 5, 'SPACE')], [word('$1.23', 70, 5, 'EOL_SURE_SPACE'), word('%', 130, 5)]]));
-    expect(r.words.map((w) => [w.text, w.breakAfter])).toEqual([['PRICE', 'space'], ['$1.23', 'line'], ['%', 'none']]);
-    expect(r.words[1]!.box).toEqual({ x0: 70, y0: 5, x1: 120, y1: 25 });
-    expect(r.words[1]!.symbols[2]).toEqual({ text: '.', box: { x0: 90, y0: 5, x1: 100, y1: 25 } });
-    expect([r.width, r.height]).toEqual([1080, 2400]);
+describe('fromTesseract', () => {
+  it('reads words, symbol boxes and breaks (line at the end of each tesseract line), in reading order', () => {
+    const r = fromTesseract(page([[tword('PRICE', 10, 5), tword('$1.23', 70, 5)], [tword('5m', 10, 40)]]), { width: 1080, height: 2400 });
+    expect(r.words.map((w) => [w.text, w.breakAfter])).toEqual([['PRICE', 'space'], ['$1.23', 'line'], ['5m', 'line']]);
+    expect(r.words[1]!.symbols[0]).toEqual({ text: '$', box: { x0: 70, y0: 5, x1: 80, y1: 25 } });
+    expect([r.width, r.height, r.text]).toEqual([1080, 2400, 'PRICE $1.23 5m']);
   });
 
-  it('a missing x or y is 0; a word or symbol without a box is dropped, never placed', () => {
-    const body = {
-      responses: [{ fullTextAnnotation: { text: 'x', pages: [{ blocks: [{ paragraphs: [{ words: [
-        { boundingBox: { vertices: [{ y: 5 }, { x: 10, y: 5 }, { x: 10, y: 9 }, {}] }, symbols: [{ text: 'a', boundingBox: { vertices: [{}, { x: 4 }] } }, { text: 'b' }] },
-        { symbols: [{ text: 'c', boundingBox: poly(0, 0, 1, 1) }] },
-      ] }] }] }] } }],
-    };
-    const r = parseVisionResponse(body);
-    expect(r.words).toHaveLength(1);
-    expect(r.words[0]!.box).toEqual({ x0: 0, y0: 0, x1: 10, y1: 9 });
-    expect(r.words[0]!.symbols.map((s) => s.text)).toEqual(['a']);
+  it('a word without text or box is dropped; a symbol without a usable box leaves the word with no symbols, never a shorter text', () => {
+    const w = tword('$12', 0, 0);
+    const noBox = { ...tword('X', 50, 0), bbox: null };
+    const noText = { ...tword('Y', 80, 0), text: undefined } as unknown as ReturnType<typeof tword>;
+    const flat = { ...w, symbols: [w.symbols[0]!, { text: '1', bbox: { x0: 10, y0: 0, x1: 10, y1: 20 } }, w.symbols[2]!] };
+    const r = fromTesseract(page([[noBox, noText, flat]]), null);
+    expect(r.words.map((x) => x.text)).toEqual(['$12']);
+    expect(r.words[0]!.symbols).toEqual([]);
+    expect(groupWords(r.words)[0]!.text).toBeNull(); // so the number is unreadable, not `$2`
   });
 
-  it('empty image → no words; error entries and malformed bodies throw without quoting content', () => {
-    expect(parseVisionResponse({ responses: [{}] }).words).toEqual([]);
-    expect(() => parseVisionResponse({ responses: [{ error: { code: 7, message: 'WALLET BALANCE 123' } }] })).toThrow(/image error 7/);
-    // INVALID_ARGUMENT means the file is not a decodable image (T20: 422 unreadable_image)
-    expect(() => parseVisionResponse({ responses: [{ error: { code: 3, message: 'WALLET BALANCE 123' } }] })).toThrow(/^ocr bad_image$/);
+  it('symbols that do not spell the word exactly are not kept (no character silently lost)', () => {
+    const w = tword('$1.234', 0, 0);
+    const lost = { ...w, symbols: w.symbols.filter((sy) => sy.text !== '.') };
+    expect(fromTesseract(page([[lost]]), null).words[0]).toMatchObject({ text: '$1.234', symbols: [] });
+    expect(fromTesseract(page([[w]]), null).words[0]!.symbols).toHaveLength(6);
+  });
+
+  it('no text → no words; an unexpected shape throws without quoting content', () => {
+    expect(fromTesseract({ blocks: null }, null).words).toEqual([]);
+    expect(fromTesseract({}, null).words).toEqual([]);
     try {
-      parseVisionResponse({ responses: 'WALLET BALANCE 123' });
+      fromTesseract({ blocks: 'WALLET BALANCE 123' }, null);
       expect.unreachable();
     } catch (e) {
-      expect((e as Error).message).not.toContain('WALLET');
+      expect(e).toBeInstanceOf(OcrUnavailableError);
+      expect(String(e)).not.toContain('WALLET');
     }
   });
 });
@@ -89,103 +88,153 @@ describe('mapFromCrop', () => {
   });
 });
 
-describe('service account', () => {
-  it('signs an RS256 assertion for the Vision scope that verifies with the public key', () => {
-    const jwt = signAssertion(sa, 1_800_000_000);
-    const [h, c, s] = jwt.split('.');
-    const v = createVerify('RSA-SHA256');
-    v.update(`${h}.${c}`);
-    expect(v.verify(publicKey, Buffer.from(s!, 'base64url'))).toBe(true);
-    expect(JSON.parse(Buffer.from(c!, 'base64url').toString())).toMatchObject({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/cloud-vision', aud: 'https://oauth2.googleapis.com/token', exp: 1_800_003_600 });
-  });
-
-  it('a malformed key file never quotes its contents', () => {
-    expect(() => loadServiceAccount(new URL('./fixtures/search-blip.json', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'))).toThrow(/^invalid service-account file$/);
-  });
-});
-
-describe('Vision client', () => {
-  type Reply = FakeReply;
-  function setup(vision: Reply[], tokenReplies: Reply[] = [{ status: 200, body: { access_token: 'tok', expires_in: 3600 } }], key = sa) {
-    const clock = manualClock();
-    let v = 0;
-    let t = 0;
-    const ff = fakeFetch((u) => (u.hostname === 'oauth2.googleapis.com' ? tokenReplies[Math.min(t++, tokenReplies.length - 1)]! : vision[Math.min(v++, vision.length - 1)]!));
-    const client = createVision({ serviceAccount: key, fetch: ff.fetch, now: clock.now, sleep: clock.sleep });
-    const calls = (host: string) => ff.requests.filter((r) => r.url.hostname === host);
-    return { ff, clock, client, vision: () => calls('vision.googleapis.com'), token: () => calls('oauth2.googleapis.com') };
+describe('tesseract engine', () => {
+  const png = async (w = 300, h = 100, bg = '#3a6') => new Uint8Array(await sharp({ create: { width: w, height: h, channels: 3, background: bg } }).png().toBuffer());
+  /** A recognizer that records each call and answers from `answer`. */
+  function fake(answer: (o: RecognizeOptions, n: number) => unknown) {
+    const calls: Array<{ o: RecognizeOptions; channels: number; width: number }> = [];
+    const r: Recognizer = {
+      async recognize(img, o) {
+        const m = await sharp(img).metadata();
+        calls.push({ o, channels: m.channels ?? 0, width: m.width ?? 0 });
+        return answer(o, calls.length);
+      },
+    };
+    return { r, calls };
   }
-  const ok = { status: 200, body: visionBody([[word('PRICE', 0, 0)]]) };
+  const screen = [...line(10, 10, ['Price', '$0.0224'], 20), ...line(10, 50, ['+1.5%', '24h', '29d'], 20)];
 
-  it('sends TEXT_DETECTION with the base64 image and a bearer token; the token request is a JWT bearer grant', async () => {
-    const s = setup([ok]);
-    await s.client.annotate(new Uint8Array([1, 2, 3]));
-    const req = s.vision()[0]!;
-    expect(req.url.toString()).toBe(VISION_URL);
-    expect(req.headers.authorization).toBe('Bearer tok');
-    expect(JSON.parse(req.body!)).toEqual({ requests: [{ image: { content: 'AQID' }, features: [{ type: 'TEXT_DETECTION' }] }] });
-    const form = new URLSearchParams(s.token()[0]!.body!);
-    expect(form.get('grant_type')).toBe('urn:ietf:params:oauth:grant-type:jwt-bearer');
-    const [h, c, sig] = form.get('assertion')!.split('.');
-    const v = createVerify('RSA-SHA256');
-    v.update(`${h}.${c}`);
-    expect(v.verify(publicKey, Buffer.from(sig!, 'base64url'))).toBe(true);
+  it('pass 1: one unrestricted call on the grayscale image, no re-read', async () => {
+    const f = fake(() => tesseractPage(screen));
+    const r = await createTesseractOcr({ recognizer: f.r }).annotate(await png(), undefined, { pass: 1 });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]).toMatchObject({ o: {}, channels: 1, width: 300 });
+    expect(r.words.map((w) => w.text)).toEqual(['Price', '$0.0224', '+1.5%', '24h', '29d']);
+    expect([r.width, r.height]).toEqual([300, 100]);
   });
 
-  it('caches the token, shares one token request between concurrent calls, and refreshes before expiry', async () => {
-    const s = setup([ok]);
-    await Promise.all([s.client.annotate(new Uint8Array([1])), s.client.annotate(new Uint8Array([1]))]);
-    expect(s.token()).toHaveLength(1);
-    s.clock.advance(3600_000 - 59_000);
-    await s.client.annotate(new Uint8Array([1]));
-    expect(s.token()).toHaveLength(2);
+  const unrestricted = (o: RecognizeOptions) => !o.whitelist;
+  const symbolsOf = (r: { words: Array<{ text: string; symbols: unknown[] }> }) => r.words.map((w) => [w.text, w.symbols.length > 0]);
+
+  it('pass 2: the whitelisted crop confirms number-shaped words; the whitelist never supplies a reading (veto only)', async () => {
+    // The whitelisted page agrees on `+1.5%` and forces `$0.0224` to `$0.05224`.
+    const forced = [...line(10, 10, ['8', '$0.05224'], 20), ...line(10, 50, ['+1.5%', '24', '294'], 20)];
+    const f = fake((o) => (o.rectangle ? page([[tword('$0.05224', o.rectangle.x0, o.rectangle.y0)]]) : unrestricted(o) ? tesseractPage(screen) : tesseractPage(forced)));
+    const r = await createTesseractOcr({ recognizer: f.r }).annotate(await png(), undefined, { pass: 2 });
+    expect(f.calls.map((c) => [!!c.o.whitelist, !!c.o.rectangle])).toEqual([[false, false], [true, false], [true, true]]);
+    expect(f.calls[1]!.o.whitelist).toBe(NUMERIC_WHITELIST);
+    expect(f.calls[2]!.o).toMatchObject({ whitelist: NUMERIC_WHITELIST, singleWord: true });
+    expect(f.calls[2]!.o.rectangle!.x0).toBeLessThan(screen[1]!.box.x0); // padded around the word
+    // the text is always the unrestricted reading; `$0.0224` is vetoed (no symbols), labels untouched
+    expect(symbolsOf(r)).toEqual([['Price', true], ['$0.0224', false], ['+1.5%', true], ['24h', true], ['29d', true]]);
+    expect(r.words.map((w) => w.breakAfter)).toEqual(['space', 'space', 'space', 'space', 'line']);
   });
 
-  it('retries once on 5xx, 429 or a network error, then gives up', async () => {
-    expect((await setup([{ status: 503 }, ok]).client.annotate(new Uint8Array([1]))).words).toHaveLength(1);
-    expect((await setup([{ status: 429 }, ok]).client.annotate(new Uint8Array([1]))).words).toHaveLength(1);
-    const b = setup([{ status: 0, fail: true }, { status: 500 }]);
-    await expect(b.client.annotate(new Uint8Array([1]))).rejects.toBeInstanceOf(OcrUnavailableError);
-    expect(b.vision()).toHaveLength(2);
+  it('pass 2: a single-word re-read with the same text keeps the word; none, two or another text vetoes it', async () => {
+    const cases: Array<[unknown, boolean]> = [
+      [page([[tword('$0.0224', 0, 0)]]), true],
+      [page([]), false],
+      [page([[tword('$0', 0, 0), tword('0224', 30, 0)]]), false],
+      [page([[tword('$0.0274', 0, 0)]]), false],
+    ];
+    for (const [reread, kept] of cases) {
+      const f = fake((o) => (o.rectangle ? reread : unrestricted(o) ? tesseractPage(screen) : page([])));
+      const r = await createTesseractOcr({ recognizer: f.r }).annotate(await png(), undefined, { pass: 2 });
+      expect(r.words[1]).toMatchObject({ text: '$0.0224' });
+      expect(r.words[1]!.symbols.length > 0).toBe(kept);
+    }
   });
 
-  it('a 401 drops the cached token and retries with a fresh one', async () => {
-    const s = setup([{ status: 401 }, ok]);
-    expect((await s.client.annotate(new Uint8Array([1]))).words).toHaveLength(1);
-    expect(s.token()).toHaveLength(2);
+  it('number-shaped means whitelist characters only: labels and address fragments are never re-read or vetoed', () => {
+    for (const t of ['$0.0224', '+1.5%', '-4.26%', '$1.9M', '932%', '\u22122.1%', '\u20134.26%', '\uff0d4.26%']) expect(VALUE_SHAPED.test(t), t).toBe(true);
+    for (const t of ['5m', '24h', '1H', 'Price', '7xKq...3fPa', '9c7..ump', '$0.0s224', '1234']) expect(VALUE_SHAPED.test(t), t).toBe(false);
   });
 
-  it('retries a transient per-image error once; does not retry other 4xx', async () => {
-    const transient = { status: 200, body: { responses: [{ error: { code: 14 } }] } };
-    expect((await setup([transient, ok]).client.annotate(new Uint8Array([1]))).words).toHaveLength(1);
-    const s = setup([{ status: 403 }]);
-    await expect(s.client.annotate(new Uint8Array([1]))).rejects.toThrow(/403/);
-    expect(s.vision()).toHaveLength(1);
+  it('pass 2: at most MAX_REREADS single-word re-reads; further unconfirmed numbers are vetoed', async () => {
+    const many = Array.from({ length: MAX_REREADS + 3 }, (_, i) => lword(`+${i}.5%`, 10 + (i % 10) * 60, 10 + Math.floor(i / 10) * 40));
+    const f = fake((o) => (o.rectangle ? page([]) : unrestricted(o) ? tesseractPage(many) : page([])));
+    const r = await createTesseractOcr({ recognizer: f.r }).annotate(await png(800, 200), undefined, { pass: 2 });
+    expect(f.calls.filter((c) => c.o.rectangle)).toHaveLength(MAX_REREADS);
+    expect(r.words.every((w) => w.symbols.length === 0)).toBe(true);
   });
 
-  it('token endpoint: retries 5xx, fails fast on 4xx and on an invalid key, never calling Vision', async () => {
-    const a = setup([ok], [{ status: 503 }, { status: 200, body: { access_token: 'tok' } }]);
-    expect((await a.client.annotate(new Uint8Array([1]))).words).toHaveLength(1);
-    const b = setup([ok], [{ status: 400 }]);
-    await expect(b.client.annotate(new Uint8Array([1]))).rejects.toThrow(/token endpoint 400/);
-    expect(b.vision()).toHaveLength(0);
-    const c = setup([ok], undefined, { ...sa, private_key: 'not a key' });
-    await expect(c.client.annotate(new Uint8Array([1]))).rejects.toThrow(/service-account key invalid/);
-    expect(c.token()).toHaveLength(0);
+  it('pass 2 with no number-shaped word makes no whitelisted call; an opaque RGBA image reaches the engine as one channel', async () => {
+    const f = fake(() => tesseractPage(line(10, 10, ['Price', 'USD'])));
+    const rgba = new Uint8Array(await sharp({ create: { width: 300, height: 100, channels: 4, background: { r: 40, g: 200, b: 90, alpha: 1 } } }).png().toBuffer());
+    await createTesseractOcr({ recognizer: f.r }).annotate(rgba, undefined, { pass: 2 });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]!.channels).toBe(1);
   });
 
-  it('a malformed body is reported without its text', async () => {
-    const s = setup([{ status: 200, body: 'WALLET BALANCE $12,345' }]);
-    const err = await s.client.annotate(new Uint8Array([1])).catch((e: Error) => e);
-    expect(err).toBeInstanceOf(OcrUnavailableError);
-    expect((err as Error).message).not.toContain('WALLET');
+  it('an image with any pixel not fully opaque is refused (bad_image) before any call: what it shows depends on the background', async () => {
+    const f = fake(() => tesseractPage(screen));
+    const base = sharp({ create: { width: 300, height: 100, channels: 4, background: { r: 40, g: 200, b: 90, alpha: 1 } } });
+    const dot = await sharp({ create: { width: 1, height: 1, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
+    const oneClear = new Uint8Array(await base.composite([{ input: dot, left: 5, top: 5, blend: 'source' }]).png().toBuffer());
+    await expect(createTesseractOcr({ recognizer: f.r }).annotate(oneClear)).rejects.toThrow(/^ocr bad_image$/);
+    expect(f.calls).toHaveLength(0);
   });
 
-  it('refuses images whose base64 would exceed the request limit, and respects the deadline', async () => {
-    const s = setup([ok]);
-    await expect(s.client.annotate(new Uint8Array(MAX_OCR_IMAGE_BYTES + 1))).rejects.toThrow(/too_large/);
-    await expect(s.client.annotate(new Uint8Array([1]), s.clock.now() - 1)).rejects.toBeInstanceOf(DeadlineExceededError);
-    expect(s.vision()).toHaveLength(0);
+  it('pass 2: two whitelisted words over a number veto it, even when one has the same text', async () => {
+    const two = [lword('$0.0224', 80, 10), lword('$0.0224', 84, 12)];
+    const f = fake((o) => (o.rectangle ? page([]) : unrestricted(o) ? tesseractPage(screen) : tesseractPage(two)));
+    const r = await createTesseractOcr({ recognizer: f.r }).annotate(await png(), undefined, { pass: 2 });
+    expect(r.words[1]).toMatchObject({ text: '$0.0224', symbols: [] });
+  });
+
+  it('the call gets the time left before the check deadline', async () => {
+    const clock = manualClock(1000);
+    let left: number | undefined;
+    const f: Recognizer = { recognize: async (_img, o) => { left = o.remainingMs?.(); return tesseractPage(screen); } };
+    await createTesseractOcr({ recognizer: f, now: clock.now }).annotate(await png(), 1600);
+    expect(left).toBe(600);
+  });
+
+  it('an image over the pixel cap is too_large before any call', async () => {
+    const f = fake(() => tesseractPage(screen));
+    const big = new Uint8Array(await sharp({ create: { width: 6000, height: 4200, channels: 3, background: '#000' } }).png().toBuffer());
+    await expect(createTesseractOcr({ recognizer: f.r }).annotate(big)).rejects.toThrow(/^ocr too_large$/);
+    expect(f.calls).toHaveLength(0);
+  });
+
+  it('a queued call whose deadline has passed when its turn comes is skipped (expired)', async () => {
+    const clock = manualClock(1000);
+    let seen: boolean | undefined;
+    const f: Recognizer = {
+      async recognize(_img, o) {
+        clock.advance(50); // another check's job ran first
+        seen = o.expired?.();
+        if (seen) throw new DeadlineExceededError();
+        return tesseractPage(screen);
+      },
+    };
+    await expect(createTesseractOcr({ recognizer: f, now: clock.now }).annotate(await png(), 1020)).rejects.toBeInstanceOf(DeadlineExceededError);
+    expect(seen).toBe(true);
+  });
+
+  it('deadline: none past it, checked before and after every call', async () => {
+    const clock = manualClock(1000);
+    const f = fake(() => {
+      clock.advance(10);
+      return tesseractPage(screen);
+    });
+    const ocr = createTesseractOcr({ recognizer: f.r, now: clock.now });
+    await expect(ocr.annotate(await png(), 1000)).rejects.toBeInstanceOf(DeadlineExceededError);
+    expect(f.calls).toHaveLength(0);
+    await expect(ocr.annotate(await png(), 1005)).rejects.toBeInstanceOf(DeadlineExceededError); // the call overran
+    await expect(ocr.annotate(await png(), 1025, { pass: 2 })).rejects.toBeInstanceOf(DeadlineExceededError); // during re-reads
+  });
+
+  it('an undecodable image is bad_image; an engine failure is engine, without its message', async () => {
+    const f = fake(() => tesseractPage(screen));
+    await expect(createTesseractOcr({ recognizer: f.r }).annotate(new Uint8Array([1, 2, 3]))).rejects.toThrow(/^ocr bad_image$/);
+    const broken: Recognizer = { recognize: async () => { throw new Error('WALLET BALANCE 123'); } };
+    await expect(createTesseractOcr({ recognizer: broken }).annotate(await png())).rejects.toThrow(/^ocr engine$/);
+  });
+
+  it('the bundled model is present and pinned; a changed or missing file is refused', () => {
+    expect(() => assertTessdataPinned()).not.toThrow();
+    expect(() => assertTessdataPinned(`${TESSDATA_DIR}/../nowhere`)).toThrow(/OCR model missing/);
   });
 });
 
@@ -278,15 +327,16 @@ describe('twoPassOcr', () => {
   const read = (text: string): OcrResult => ({ text, words: [{ text, box: { x0: 20, y0: 10, x1: 40, y1: 20 }, symbols: [], breakAfter: 'none' }], width: null, height: null });
   const vision: Vision = { annotate: async (img) => (img[0] === 0x89 && img.length < 100 ? read('pass1') : read('pass2')) };
 
-  it('pass 2 reads a real 2× PNG crop and maps back through the box actually used', async () => {
+  it('pass 2 reads a real 3× PNG crop and maps back through the box actually used', async () => {
     const png = makePng(40, 30, () => [0, 0, 0, 255]);
     const seen: number[] = [];
     const v: Vision = { annotate: async (img) => { seen.push(decodePng(img)?.width ?? -1); return read(seen.length === 1 ? 'pass1' : 'pass2'); } };
     const r = await twoPassOcr(png, v, pngCropper, () => ({ x0: 10.5, y0: 5, x1: 30, y1: 15 }));
-    expect(seen).toEqual([40, 40]); // pass 1: 40 px wide; pass 2: (30 − 10) × 2 = 40 px wide
+    expect(HEADER_SCALE).toBe(3);
+    expect(seen).toEqual([40, 60]); // pass 1: 40 px wide; pass 2: (30 − 10) × 3 = 60 px wide
     expect(r.pass2Status).toBe('read');
     expect(r.headerBox).toEqual({ x0: 10, y0: 5, x1: 30, y1: 15 });
-    expect(r.pass2!.words[0]!.box).toEqual({ x0: 20, y0: 10, x1: 30, y1: 15 });
+    expect(r.pass2!.words[0]!.box).toEqual({ x0: 10 + 20 / 3, y0: 5 + 10 / 3, x1: 10 + 40 / 3, y1: 5 + 20 / 3 });
   });
 
   it('missing pass 2 is a status code, never fabricated', async () => {
@@ -296,7 +346,7 @@ describe('twoPassOcr', () => {
     const failing: Vision = { annotate: async (_i, d) => { if (d === 1) throw new DeadlineExceededError(); return read('p'); } };
     const ok = { cropAndScale: async (i: Uint8Array, box: { x0: number; y0: number; x1: number; y1: number }) => ({ bytes: i, box }) };
     let n = 0;
-    const second: Vision = { annotate: async () => { if (n++ === 1) throw new OcrUnavailableError('http'); return read('p'); } };
+    const second: Vision = { annotate: async () => { if (n++ === 1) throw new OcrUnavailableError('engine'); return read('p'); } };
     expect((await twoPassOcr(png, second, ok, () => ({ x0: 0, y0: 0, x1: 1, y1: 1 }))).pass2Status).toBe('ocr_unavailable');
     await expect(twoPassOcr(png, failing, ok, () => null, 1)).rejects.toBeInstanceOf(DeadlineExceededError); // pass 1 failures throw
   });
@@ -378,7 +428,7 @@ describe('JPEG and WebP crop (sharp)', () => {
     expect(() => assertSharpPinned()).not.toThrow();
   });
 
-  it('pass 2 refused by Vision for size or decoding is a result (crop_unavailable), not an outage', async () => {
+  it('pass 2 refused by OCR for size or decoding is a result (crop_unavailable), not an outage', async () => {
     let n = 0;
     const v: Vision = { annotate: async () => { if (n++ === 1) throw new OcrUnavailableError('too_large'); return { text: 'p', words: [], width: null, height: null }; } };
     const ok = { cropAndScale: async (i: Uint8Array, box: { x0: number; y0: number; x1: number; y1: number }) => ({ bytes: i, box }) };

@@ -8,7 +8,10 @@ import { DEXSCREENER } from '../src/sources/dexscreener.ts';
 import { SUPPORTED_SOURCES } from '../../app-src/src/config/sources.ts';
 import { SPECS } from '../src/sources/index.ts';
 import { makeParser } from '../src/sources/parser.ts';
+import { checkCase, type FixtureCase, type Labels } from './fixture-check.ts';
 import { line, ocr, shift, within, word } from './layout.ts';
+
+const NO_LABELS: Labels = { source: null, ticker: null, quote: null, price_usd: null, market_cap_usd: null, change_m5: null, change_h1: null, change_h6: null, change_h24: null, fragments: [] };
 
 const parser = makeParser(DEXSCREENER);
 
@@ -146,6 +149,46 @@ describe('DexScreener spec (T03 survey geometry)', () => {
     it('null-not-guess: a glyph with letters touching the quote, or text touching the ticker, still refuses the pair', () => {
       expect(parse(screen([TWO, ICON, SLASH, SOL, at('ANA', 592, 510, 660, 543)])).ticker.status).not.toBe('read');
       expect(parse(screen([at('BI', 250, 510, 298, 543), TWO, ICON, SLASH, SOL])).ticker.status).not.toBe('read');
+    });
+
+    describe('chain line under the pair (`Solana > PumpSwap`, S1-01 geometry)', () => {
+      // `>` follows the name by the 27 px seen on S1-01
+      const chainLine = (name: string, x1 = 318) => [at('=', 129, 575, 173, 609), at(name, 187, 577, x1, 606), at('>', x1 + 27, 580, x1 + 41, 604), at('4&8', x1 + 68, 572, x1 + 109, 614), at('PumpSwap', x1 + 124, 578, x1 + 343, 616)];
+      const pairWords = [TWO, ICON, SLASH, SOL, ...BADGE];
+
+      it('reads the chain name before `>`, lowercased, when both passes agree; the header crop includes the line', () => {
+        const s = screen([...pairWords, ...chainLine('Solana')]);
+        expect(parse(s).chain).toMatchObject({ status: 'read', value: 'solana', raw: 'Solana' });
+        expect(parser.headerBox(s)!.y1).toBeGreaterThanOrEqual(606 - 111);
+        expect(parse(screen([...pairWords, ...chainLine('BSC', 260)])).chain).toMatchObject({ status: 'read', value: 'bsc' });
+      });
+
+      it('null-not-guess: passes disagreeing, a name with punctuation, or no `>` leave it unread or absent', () => {
+        expect(parse(screen([...pairWords, ...chainLine('Solana')]), screen([...pairWords, ...chainLine('Soiana')])).chain!.status).toBe('unreadable');
+        // a name too far from `>` is not taken as its chain
+        expect(parse(screen([...pairWords, at('BSC', 187, 577, 260, 606), at('>', 345, 580, 359, 604)])).chain!.status).toBe('absent');
+        expect(parse(screen([...pairWords, ...chainLine('Sol.ana')])).chain!.status).not.toBe('read');
+        expect(parse(screen([...pairWords, at('Solana', 187, 577, 318, 606)])).chain!.status).toBe('absent');
+      });
+
+      it('null-not-guess: a word both passes agree on but that is not a known chain name (a misread `Soiana`, an icon fused as `eSolana`) is unreadable, never a chain', () => {
+        for (const name of ['Soiana', 'eSolana', 'Solano']) {
+          const s = screen([...pairWords, ...chainLine(name)]);
+          expect(parse(s, s).chain!.status, name).toBe('unreadable');
+        }
+      });
+
+      it('the fixture check reports a chain read that differs from its label (T09: zero wrong values)', () => {
+        const s = screen([...pairWords, ...chainLine('Solana')]);
+        const box = parser.headerBox(s)!;
+        const c: FixtureCase = { name: 'synthetic', labels: { ...NO_LABELS, source: 'dexscreener', ticker: 'TWO', quote: 'SOL', chain: 'BSC' }, pass1: s, pass2: s, pass2Box: box, cropUnavailable: false };
+        expect(checkCase(c, [DEXSCREENER]).problems).toContain('chain: read solana, label BSC');
+        expect(checkCase({ ...c, labels: { ...c.labels, chain: 'Solana' } }, [DEXSCREENER]).problems.filter((p) => p.startsWith('chain'))).toEqual([]);
+      });
+
+      it('without a pair line on screen there is no chain line to read', () => {
+        expect(parse(screen([...chainLine('Solana')])).chain!.status).toBe('absent');
+      });
     });
 
     it('pass 2 reading the icon with a letter leaves the ticker unread (both passes must agree)', () => {

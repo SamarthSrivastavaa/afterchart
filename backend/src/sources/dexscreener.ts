@@ -48,6 +48,13 @@ export const DEXSCREENER: SourceSpec = {
   anchors: ['PRICE USD', 'TXNS'],
   rowAnchor: ['5M', '1H', '6H', '24H'],
   pair: { separator: '/', icons: true },
+  // Chain names as DexScreener prints them (`Solana > PumpSwap`). Only `solana` is in scope;
+  // the others are listed so that a page on them is refused as another chain (Q45), and any
+  // word not listed is unreadable, never a chain.
+  chainLine: {
+    separator: '>',
+    names: ['solana', 'bsc', 'ethereum', 'base', 'arbitrum', 'polygon', 'avalanche', 'optimism', 'robinhood', 'elysium', 'hyperevm', 'sui', 'ton', 'tron', 'sonic', 'abstract', 'blast', 'linea'],
+  },
   fields: {
     price_usd: { label: 'PRICE USD', placement: 'below', maxGap: 1.5, center: 0.2, options: { dollar: 'required', suffix: 'forbidden' } },
     market_cap_usd: { label: 'MKT CAP', placement: 'below', maxGap: 1.5, center: 0.2, options: { dollar: 'required', suffix: 'required' } },

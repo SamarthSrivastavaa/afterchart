@@ -89,8 +89,8 @@ describe("the app's client against the real backend routes", () => {
 describe("every backend reason code has the app's wording", () => {
   it('check, candidate and match reasons; pool rejection reasons', () => {
     // Exhaustive by type: adding a code to the backend fails the typecheck until it is listed here.
-    const codes: Record<ReasonCode | CandidateReason | 'unsupported_source' | 'too_few_readable_numbers', true> = {
-      unsupported_source: true, too_few_readable_numbers: true, no_ticker: true, no_pools_for_ticker: true, address_not_found: true,
+    const codes: Record<ReasonCode | CandidateReason | 'unsupported_source' | 'unsupported_chain' | 'too_few_readable_numbers', true> = {
+      unsupported_source: true, unsupported_chain: true, too_few_readable_numbers: true, no_ticker: true, no_pools_for_ticker: true, address_not_found: true,
       too_many_tokens: true, too_many_pools: true, search_budget_exceeded: true, data_timeout: true, data_unavailable: true,
       no_match: true, no_record: true, too_many_moments: true, too_many_hours: true, window_too_wide: true,
       too_few_constraints_checked: true, incomplete_record: true, near_miss_inconclusive: true,

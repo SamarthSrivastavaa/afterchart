@@ -6,6 +6,10 @@ The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captu
 
 **Pushing.** Done: PROTOCOL v0 (`361f3e9`) was force-pushed to `https://github.com/SamarthSrivastavaa/afterchart` on Dec 10 at about 18:31 IST, replacing the pre-rewrite commit. Later pushes are ordinary `git push origin main`. The old commit `cca6258` (with PLAN.md) may stay reachable on GitHub by its id until GitHub cleans it up; ask GitHub Support to purge it if that matters.
 
+## 0. CoinGecko key: done (Dec 10, about 23:20 IST)
+
+- `backend/.env` now has a working `COINGECKO_API_KEY`. The dev pool check passes: 26 of 26 rows resolve with the recorded token.
+
 ## 1. T04 dev captures (v0 pushed; captures before Dec 10, 22:00 IST; blocks every dev capture and the whole test set)
 
 - Phone: Settings → System → Date & time → automatic on, time zone IST.
@@ -28,7 +32,7 @@ The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captu
 - Done (Dec 10): two survey rounds in `docs/sources.md`. **DexScreener is source #1** (`Info` tab: labelled price, market cap and the 5M/1H/6H/24H row); GeckoTerminal #2; GMGN skipped for now.
 - **Dev captures of DexScreener on the `Info` tab** (before Dec 10 22:00 IST), so the header (`TWO / SOL`, `PRICE USD`, `MKT CAP`, the change row) is on screen. Then `npx tsx scripts/ocr-dev.ts benchmark/dev` and label them: recorded fixtures with zero wrong values are needed before the spec is registered.
 - **DexScreener ticker: resolved (Dec 10, Q44).** You chose the capture view (PROTOCOL v1 draft in `docs/decisions/protocol-v1-draft.md`, for you to approve). The pair rule now reads `TWO / SOL` past the copy icon. DexScreener is registered.
-- **Pool check for the 11 dev captures:** `$env:COINGECKO_API_KEY = $env:CG; npx tsx scripts/check-manifest-pools.ts benchmark/dev/manifest.csv`. Each row prints `TOKEN MISMATCH (pool tokens <base>, <quote>)`, because `token_address` is `PENDING`. Paste the output to me and I fill in the token addresses.
+- **Pool check:** done (Dec 10). All 26 dev rows have their token (the pool's base token, matching the name on screen), and 26 of 26 resolve.
 - **Q43 (decided Dec 10: engine stays conservative).** For the candidate young-pool rule, include some DexScreener captures of **young pools**: at least one under 1 h old and one under 6 h old at capture time (DexScreener's new-pairs list). I check them against CoinGecko (dev set only) and record the result in Q43.
 - Unblocks: concrete source parsers (`PLACEHOLDER(T09)` in `backend/src/sources/index.ts`).
 

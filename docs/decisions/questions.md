@@ -350,7 +350,24 @@ Cloud Vision was replaced by tesseract.js (decisions log, Dec 10). After the rev
       - S1-25 (bsc, `Asian Lives Matter`): 1h, 6h and 24h all `8.19%`; 5m `3.89%`. If the pattern holds, that pool was under 1 h old, which would meet the plan's "at least one capture younger than 1 h" condition.
       
       The other four print a different value for every horizon.
-    - **Still needed:** pool creation times and minute candles for S1-18, 21, 22, 23 and 25, to check that each repeated value equals the since-launch change and nothing else. Until then the rule is not proposed.
+    - **Test run (Dec 10, 23:3x IST, dev data only).** Pool creation times are from the pool check. Minute candles come through `coingecko.ts`. The since-launch change is the close of T\*'s minute against the open of the pool's first candle with volume. A horizon's own change is the close at T\* against the close at T\* − horizon.
+
+      | Capture | Age at T\* | Printed for horizons older than the pool | Since-launch (candles) | Printed 5m / 1h vs own |
+      | --- | --- | --- | --- | --- |
+      | S1-25 (bsc) | 16 min | 1h = 6h = 24h = 8.19 | 24.35 | 5m 3.89 vs 24.32 |
+      | S1-22 | 2 h 38 min | 6h = 24h = −88.59 | −89.30 | 1h −81.62 vs −82.16 |
+      | S1-18 (bsc) | 3 h 32 min | 6h = 24h = 4.08 | 3.86 | 1h −81.18 vs −81.10 |
+      | S1-21 | 4 h 46 min | 6h = 24h = 11.78 | 11.80 | 1h −5.64 vs −5.63 |
+      | S1-23 | 5 h 58 min | 6h = 24h = −89.09 | −89.14 | 1h −9.35 vs −9.71 |
+      | S1-05 (control) | 6 h 41 min | 24h = 1251 | 1239.52 | 6h 319 vs 315.30 |
+      | S1-26 (control) | 7 h 18 min | 24h = 17.20 | 9.10 | 6h 4.78 vs 2.62 |
+
+    - **Findings:**
+      1. **Equality: shown on every young pool, with no counterexample.** On all 5 pools younger than a printed horizon, every horizon longer than the pool's age prints the same value, and the shorter ones do not. That includes S1-25: 1h, 6h and 24h are equal at 16 minutes old, while 5m differs. The two controls, older than 6 h but younger than 24 h, print different 6h and 24h values. This is the builder's rule in its own terms: if two printed horizons do not overlap, the moment is not within the shorter horizon's first minutes of the pool. No dev capture contradicts it.
+      2. **The reference is not the since-launch change from CoinGecko's candles, at least not exactly.** The repeated value is within 0.05 pp of it on S1-21 and S1-23, but 0.22 pp off on S1-18 and 0.71 pp on S1-22. On S1-25 it is 16 pp off (8.19 against 24.35), and so is that capture's 5m change (3.89 against 24.32). On the control S1-26, the 24h value (older than the pool) is 17.20 against 9.10. So my plan's condition ("every such horizon matches the since-launch change within the printed interval") is **not met**. DexScreener's start price is not CoinGecko's first candle: perhaps its own first trade, or another pool of the token.
+      3. **Sample:** 5 young pools, one under 1 h old. That's small.
+    - **Status: PROPOSED, awaiting the builder's decision.** The rule as the builder framed it needs only finding 1 (equality), not finding 2. Proposed form: when two printed horizons h₁ < h₂ have non-overlapping intervals, exclude moments within h₁ of the pool's creation (`pool_created_at`). It never uses the repeated value as a level, so finding 2 does not affect it. **The engine is unchanged** until the builder decides.
+    - **Side finding for T14:** printed short horizons and candle-derived ones differ by more than the printed interval even on older pools: S1-26's 5m is −23.51 against −19.03, and S1-05's 1h is −1.88 against −3.67. The calibration will measure this on all in-scope dev captures.
 - **Dev captures, Dec 10 (11 DexScreener `Info`-tab captures, 9 pools; `benchmark/dev/manifest.csv`):**
   - **Detection:** tesseract misreads small grey labels (`1H` as `TH` or `H`, `5M` as `SY` or not at all; `MKT CAP` missed on 3 of 9). So:
     - detection needs `PRICE USD` and `TXNS` (read on every capture) plus 3 or more of the row's labels in order on one line (`ROW_MIN`);
@@ -398,3 +415,12 @@ Cloud Vision was replaced by tesseract.js (decisions log, Dec 10). After the rev
   - the ticker is read where the pair line is on screen.
 
   Subscript USD prices (`$0.0₄4065`) are still refused: OCR reads the subscript as `,` or merges it, so they stay null rather than guessed.
+
+## Q45 (T09, T12) Solana only: `unsupported_chain`
+
+- **Builder's decision (Dec 10):** scope is Solana only. Non-Solana dev rows are kept for OCR and parser checks but excluded from calibration and dating. A non-Solana screenshot ends as CAN'T DATE "unsupported chain".
+- **How the chain is known:** DexScreener prints the chain on the line under the pair (`Solana > PumpSwap`). The spec option `chainLine: { separator: '>' }` reads the word just left of the first `>` on the line directly under the pair line (within one pair height), no further than one name height away. It must be a plain word (a letter first, then letters or digits, at most 32 characters) **and on DexScreener's list of chain names** (`dexscreener.ts`). Both passes run the same engine, so they can misread the same way twice; any unlisted word is unreadable, never a chain. Both passes must agree (case aside), and the header crop includes the line. On S1-01 both passes read `Solana`.
+- **Rule (`check.ts`):** a chain **read** and not `solana` gives `unsupported_chain`, before any data call. An unread or absent chain is never a reason to refuse; the check goes on to the Solana pool search as before. The pair line, and so the chain line, is on screen in the PROTOCOL v1 capture view (draft).
+- **Not used as a signal:** the quote token in the `PRICE` box (`WBNB`, `ETH`, `HYPE`, `USDT`). Stablecoins and wrapped tokens exist on several chains, so a quote is a guess about the chain, not a reading of it.
+- **Dev rows:** the 9 non-Solana rows (robinhood 3, bsc 4, elysium 2) carry `excluded: out of scope: chain (...)` in `notes`. The calibration and the dry-run subset skip `excluded:` rows, and the scorer leaves them out. A full dev run still sends them, but they are not scored (Q22). Their OCR fixtures stay in the fixture check.
+- **App:** "This chart is from a pool on another chain. Afterchart dates Solana pools only." Next step: "Share a screenshot of a Solana token page."

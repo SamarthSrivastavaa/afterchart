@@ -41,7 +41,7 @@ describe('format', () => {
 describe('reasons', () => {
   it('covers every reason code the backend can return, and never shows a raw code', () => {
     const backend = [
-      'unsupported_source', 'too_few_readable_numbers',
+      'unsupported_source', 'unsupported_chain', 'too_few_readable_numbers',
       'no_ticker', 'no_pools_for_ticker', 'address_not_found', 'too_many_tokens', 'too_many_pools',
       'no_match', 'no_record', 'too_many_moments', 'too_many_hours', 'window_too_wide', 'too_few_constraints_checked',
       'incomplete_record', 'near_miss_inconclusive', 'search_budget_exceeded', 'data_timeout', 'data_unavailable',

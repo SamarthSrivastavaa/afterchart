@@ -31,6 +31,8 @@ export const LabelsSchema = z.strictObject({
   change_h24: PrintedNumber,
   /** Pair and token address fragments as printed, e.g. `7xKX…gAsU`. */
   fragments: z.array(z.string()),
+  /** The chain name as printed under the pair (`Solana`), or null/omitted when not on screen. */
+  chain: Printed.optional(),
 });
 export type Labels = z.infer<typeof LabelsSchema>;
 
@@ -136,6 +138,7 @@ export function checkCase(c: FixtureCase, specs: readonly SourceSpec[]): CheckOu
   if (x.ticker.status === 'read' && x.ticker.value !== c.labels.ticker) problems.push(`ticker: read ${x.ticker.value}, label ${c.labels.ticker}`);
   if (x.quote_symbol.status === 'read' && x.quote_symbol.value !== c.labels.quote) problems.push(`quote: read ${x.quote_symbol.value}, label ${c.labels.quote}`);
   for (const fr of x.address_fragments) if (!c.labels.fragments.includes(fr.raw)) problems.push(`fragment: read ${fr.raw}`);
+  if (x.chain?.status === 'read' && x.chain.value !== (c.labels.chain ?? null)?.toLowerCase()) problems.push(`chain: read ${x.chain.value}, label ${c.labels.chain ?? null}`);
   return { problems, warnings };
 }
 

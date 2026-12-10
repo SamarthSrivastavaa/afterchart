@@ -79,6 +79,8 @@ export interface Extraction {
   change_h6: NumberField;
   change_h24: NumberField;
   address_fragments: Array<{ raw: string }>;
+  /** The chain the page names, lowercased (DexScreener's line under the pair); absent where none is printed. */
+  chain?: TextField;
 }
 
 export interface SearchPool {

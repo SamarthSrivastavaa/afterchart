@@ -37,6 +37,11 @@ export interface Extraction {
   change_h1: NumberField;
   change_h6: NumberField;
   change_h24: NumberField;
+  /**
+   * The chain the page names (DexScreener: `Solana` in `Solana > PumpSwap` under the pair),
+   * lowercased; absent where the source prints none. Only Solana is in scope (builder, Dec 10).
+   */
+  chain?: TextField;
 }
 
 export interface SourceParser {

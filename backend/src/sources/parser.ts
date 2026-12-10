@@ -76,6 +76,18 @@ export interface SourceSpec {
    * copy button, read as `[©`) and badge icons after the quote; see `ICON_TEXT`.
    */
   pair?: { separator: string; icons?: boolean };
+  /**
+   * The chain named on the line just under the pair line, as `<Chain> <separator> <DEX>`
+   * (DexScreener: `Solana > PumpSwap`). Needs `pair`: without the pair line on screen it is absent.
+   */
+  chainLine?: {
+    separator: string;
+    /**
+     * Chain names as the source prints them, lowercased. Any other word, even one both passes
+     * agree on (the same engine can misread the same way twice: `Soiana`), is unreadable.
+     */
+    names: readonly string[];
+  };
   fragments?: readonly FragmentSpec[];
 }
 
@@ -502,6 +514,42 @@ function onePair(r: OcrResult, sep: string, icons = false): PairRead | null | 'a
   return pairs.every((p) => p.ticker === first.ticker && p.quote === first.quote && overlaps(p.box, first.box)) ? first : 'ambiguous';
 }
 
+const CHAIN_NAME = /^\p{L}[\p{L}\p{N}]{0,31}$/u;
+
+/**
+ * The chain name: the group just left of the first `sep` group on the line right under the
+ * pair (its top within one pair height of the pair's bottom), at most one name height away.
+ * null when the pair or the separator is not there; 'unreadable' when the name is not a
+ * plain word.
+ */
+function chainOf(r: OcrResult, spec: SourceSpec): { name: string; box: Box } | 'unreadable' | null {
+  if (!spec.pair || !spec.chainLine) return null;
+  const pr = onePair(r, spec.pair.separator, spec.pair.icons);
+  if (!pr || pr === 'ambiguous') return null;
+  const ph = height(pr.box);
+  const groups = groupWords(r.words);
+  const seps = groups
+    .filter((g) => g.words.map((w) => w.text).join('') === spec.chainLine!.separator && g.box.y0 > pr.box.y1 - 0.25 * ph && g.box.y0 - pr.box.y1 <= ph)
+    .sort((a, b) => a.box.x0 - b.box.x0);
+  const sep = seps[0];
+  if (!sep) return null;
+  const left = groups
+    .filter((g) => g !== sep && sameLine(g.box, sep.box) && g.box.x1 <= sep.box.x0 + 0.25 * height(g.box))
+    .sort((a, b) => b.box.x1 - a.box.x1)[0];
+  if (!left || sep.box.x0 - left.box.x1 > height(left.box)) return null;
+  const name = left.words.map((w) => w.text).join('');
+  return CHAIN_NAME.test(name) && spec.chainLine.names.includes(name.toLowerCase()) ? { name, box: left.box } : 'unreadable';
+}
+
+function chainField(spec: SourceSpec, pass1: OcrResult, pass2: OcrResult | null): TextField {
+  const a = chainOf(pass1, spec);
+  if (a === null) return ABSENT_TEXT;
+  if (a === 'unreadable') return { raw: null, value: null, box: null, status: 'unreadable' };
+  const b = pass2 ? chainOf(pass2, spec) : null;
+  const agree = b !== null && b !== 'unreadable' && b.name.toLowerCase() === a.name.toLowerCase() && overlaps(a.box, b.box);
+  return agree ? { raw: a.name, value: a.name.toLowerCase(), box: a.box, status: 'read' } : { raw: a.name, value: null, box: a.box, status: 'unreadable' };
+}
+
 function pairFields(spec: SourceSpec, pass1: OcrResult, pass2: OcrResult | null): { ticker: TextField; quote: TextField } {
   if (!spec.pair) return { ticker: ABSENT_TEXT, quote: ABSENT_TEXT };
   const a = onePair(pass1, spec.pair.separator, spec.pair.icons);
@@ -612,6 +660,8 @@ export function makeParser(spec: SourceSpec): SourceParser {
       if (spec.pair) {
         const pr = onePair(pass1, spec.pair.separator, spec.pair.icons);
         if (pr && pr !== 'ambiguous') boxes.push(pr.box);
+        const ch = chainOf(pass1, spec);
+        if (ch && ch !== 'unreadable') boxes.push(ch.box);
       }
       const u = union(boxes);
       const pad = median(boxes.map(height));
@@ -648,6 +698,7 @@ export function makeParser(spec: SourceSpec): SourceParser {
         change_h1: num('change_h1'),
         change_h6: num('change_h6'),
         change_h24: num('change_h24'),
+        ...(spec.chainLine ? { chain: chainField(spec, pass1, pass2) } : {}),
       };
     },
   };

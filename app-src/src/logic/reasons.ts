@@ -19,6 +19,7 @@ export const REASONS: Readonly<Record<string, ReasonText>> = {
     'This screenshot is not from a supported chart page.',
     'Share a screenshot of a token page from one of the supported sources, with the price and the changes visible.',
   ),
+  unsupported_chain: T('This chart is from a pool on another chain. Afterchart dates Solana pools only.', 'Share a screenshot of a Solana token page.'),
   too_few_readable_numbers: T(
     'Too few numbers on this screenshot could be read clearly to date it.',
     'Share an uncropped screenshot with the price and the 5m / 1h / 6h / 24h changes visible.',

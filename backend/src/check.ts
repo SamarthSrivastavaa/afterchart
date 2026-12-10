@@ -274,7 +274,10 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
   else {
     extraction = source.parse(ocr.pass1, ocr.pass2);
     const { constraints, usable } = constraintsFrom(extraction);
-    if (usable < deps.method.min_constraints) reason = 'too_few_readable_numbers';
+    // Solana only (builder, Dec 10): a page that names another chain, read by both passes, is
+    // refused before any data call. An unread chain is never a reason to refuse.
+    if (extraction.chain?.status === 'read' && extraction.chain.value !== 'solana') reason = 'unsupported_chain';
+    else if (usable < deps.method.min_constraints) reason = 'too_few_readable_numbers';
     else {
       const ticker = extraction.ticker.status === 'read' ? extraction.ticker.value : null;
       candidates = await findCandidates(deps.cg, { ticker, fragments: extraction.address_fragments.map((f) => f.fragment) }, budget, deps.method.max_candidates);

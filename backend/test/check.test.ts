@@ -24,7 +24,7 @@ function field(raw: string, kind: 'level' | 'change', agreement: NumberField['pa
   return { raw, value: p.value, interval: p.interval, decimals: p.decimals, notation: p.notation, box: null, pass_agreement: agreement, status: 'read' };
 }
 
-function testParser(printed: Partial<Record<'price' | 'm5' | 'h1' | 'h6' | 'h24', string>>, tickerStatus: 'read' | 'unreadable' = 'read'): SourceParser {
+function testParser(printed: Partial<Record<'price' | 'm5' | 'h1' | 'h6' | 'h24', string>>, tickerStatus: 'read' | 'unreadable' = 'read', chain?: Extraction['chain']): SourceParser {
   return {
     id: 'testsrc',
     anchors: ['TESTSRC'],
@@ -41,6 +41,7 @@ function testParser(printed: Partial<Record<'price' | 'm5' | 'h1' | 'h6' | 'h24'
       change_h1: printed.h1 ? field(printed.h1, 'change') : ABSENT_NUMBER,
       change_h6: printed.h6 ? field(printed.h6, 'change') : ABSENT_NUMBER,
       change_h24: printed.h24 ? field(printed.h24, 'change') : ABSENT_NUMBER,
+      ...(chain ? { chain } : {}),
     }),
   };
 }
@@ -208,6 +209,20 @@ describe("CAN'T DATE and data failures (Q19)", () => {
     const { app, ff } = setup();
     expect(await json(await upload(app))).toMatchObject({ state: 'CANT_DATE', reason: 'unsupported_source', windows: [] });
     expect(dataCalls(ff)).toBe(0);
+  });
+
+  it('unsupported_chain when the screenshot names a chain other than Solana (builder, Dec 10: Solana only), without data calls', async () => {
+    const bsc = { raw: 'BSC', value: 'bsc', box: null, status: 'read' as const };
+    const { app, ff } = setup({ parser: testParser({ price: '$2.000', m5: '+100.0%', h1: '+100.0%' }, 'read', bsc) });
+    expect(await json(await upload(app))).toMatchObject({ state: 'CANT_DATE', reason: 'unsupported_chain', windows: [] });
+    expect(dataCalls(ff)).toBe(0);
+  });
+
+  it('a chain read as Solana, or not read clearly, is checked as before (never refused on a guess)', async () => {
+    for (const chain of [{ raw: 'Solana', value: 'solana', box: null, status: 'read' as const }, { raw: 'Soiana', value: null, box: null, status: 'unreadable' as const }]) {
+      const { app } = setup({ parser: testParser({ price: '$2.000', m5: '+100.0%', h1: '+100.0%' }, 'read', chain) });
+      expect((await json(await upload(app))).reason, chain.raw).not.toBe('unsupported_chain');
+    }
   });
 
   it('too_few_readable_numbers below 3 fields read by both passes in agreement', async () => {

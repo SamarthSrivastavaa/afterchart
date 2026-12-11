@@ -40,7 +40,12 @@ export interface CheckDeps {
   newId?: () => string;
   /** TEST ONLY (TEST_DATA_TIMEOUT): the CoinGecko deadline passes once OCR is done; stored results are not reused. */
   testDataTimeout?: boolean;
+  /** Called as the pipeline enters each stage (the app's progress view polls it; builder, Dec 11). */
+  onStage?: (stage: CheckStage) => void;
 }
+
+/** Pipeline stages, in order. A check may end before the last one. */
+export type CheckStage = 'reading' | 'finding_pool' | 'matching' | 'measuring_after';
 
 export interface CheckWindow {
   start: string;
@@ -206,8 +211,16 @@ function fromStored(row: StoredCheck): CheckResult {
   return { ...(JSON.parse(row.resultJson) as Omit<CheckResult, 'bundle'>), bundle: JSON.parse(row.bundleJson) as Record<string, unknown>, cached: true };
 }
 
-/** Checks in progress, per database: identical concurrent uploads share one run. */
-const inFlight = new WeakMap<Db, Map<string, Promise<CheckResult>>>();
+/**
+ * Checks in progress, per database: identical concurrent uploads share one run. Stage listeners
+ * are shared too, so a caller that joins a running check sees its current and later stages.
+ */
+interface Running {
+  promise: Promise<CheckResult>;
+  stage: CheckStage | null;
+  listeners: Set<(s: CheckStage) => void>;
+}
+const inFlight = new WeakMap<Db, Map<string, Running>>();
 
 /** Run one check on image bytes. Cached results come back with `cached: true`. */
 export async function runCheck(image: Uint8Array, deps: CheckDeps): Promise<CheckResult> {
@@ -215,13 +228,24 @@ export async function runCheck(image: Uint8Array, deps: CheckDeps): Promise<Chec
   // Under the test flag every check runs, so the forced timeout is what comes back.
   const hit = deps.testDataTimeout ? null : getCheckByImage(deps.db, imageSha256);
   if (hit) return fromStored(hit);
-  const running = inFlight.get(deps.db) ?? new Map<string, Promise<CheckResult>>();
+  const running = inFlight.get(deps.db) ?? new Map<string, Running>();
   inFlight.set(deps.db, running);
   const pending = running.get(imageSha256);
-  if (pending) return { ...(await pending), cached: true };
-  const p = runFresh(image, imageSha256, deps).finally(() => running.delete(imageSha256));
-  running.set(imageSha256, p);
-  return p;
+  if (pending) {
+    if (deps.onStage) {
+      if (pending.stage) deps.onStage(pending.stage);
+      pending.listeners.add(deps.onStage);
+    }
+    return { ...(await pending.promise), cached: true };
+  }
+  const entry: Running = { promise: undefined as unknown as Promise<CheckResult>, stage: null, listeners: new Set(deps.onStage ? [deps.onStage] : []) };
+  const onStage = (s: CheckStage) => {
+    entry.stage = s;
+    for (const l of entry.listeners) l(s);
+  };
+  entry.promise = runFresh(image, imageSha256, { ...deps, onStage }).finally(() => running.delete(imageSha256));
+  running.set(imageSha256, entry);
+  return entry.promise;
 }
 
 async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps): Promise<CheckResult> {
@@ -247,6 +271,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
   let parser: SourceParser | null = null;
 
   let ocr;
+  deps.onStage?.('reading');
   try {
     ocr = await twoPassOcr(
       image,
@@ -280,6 +305,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
     else if (usable < deps.method.min_constraints) reason = 'too_few_readable_numbers';
     else {
       const ticker = extraction.ticker.status === 'read' ? extraction.ticker.value : null;
+      deps.onStage?.('finding_pool');
       candidates = await findCandidates(
         deps.cg,
         { ticker, quote: extraction.quote_symbol.status === 'read' ? extraction.quote_symbol.value : null, fragments: extraction.address_fragments.map((f) => f.fragment) },
@@ -288,6 +314,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
       );
       if (candidates.status !== 'ok') reason = candidates.reason;
       else {
+        deps.onStage?.('matching');
         match = await matchPools(
           candidates.candidates.map((c) => {
             const created = c.createdAt ? Date.parse(c.createdAt) / 1000 : Number.NaN;
@@ -311,6 +338,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
         if (state === 'DATED') {
           const w = match.windows[0]!;
           const cand = candidates.candidates.find((c) => c.pool === w.pools[0])!;
+          deps.onStage?.('measuring_after');
           try {
             after = await computeAfterFor(deps.cg, w, cand, budget, analysisTime, store);
           } catch (e) {

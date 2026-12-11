@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { CheckError, runCheck, type CheckDeps } from './check.ts';
+import { CheckError, runCheck, type CheckDeps, type CheckResult, type CheckStage } from './check.ts';
 import type { CoinGecko } from './coingecko.ts';
 import { methodVersion, type LoadedMethodConfig } from './config.ts';
 import { createReceipt, diskWriteTest, freeBytes, getCheckById, getReceipt, getReceiptImage, isVerified, setMessageSignature, setTransaction, updateGenesis, type Db, type StoredCheck, type StoredReceipt } from './db.ts';
@@ -214,37 +214,98 @@ export function createApp(deps: AppDeps) {
     if (!imageKind(bytes)) return c.json({ error: 'unsupported_type', message: 'PNG, JPEG or WebP only.' }, 415);
     // Server time starts once the upload is in memory, so it measures the check, not the network.
     const received = now();
-    try {
-      const result = await runCheck(bytes, {
+    const run = (onStage?: (s: CheckStage) => void) =>
+      runCheck(bytes, {
         ...deps.check,
         method: deps.check.method ?? deps.method.config,
         methodVersion: deps.check.methodVersion ?? version,
         db: deps.db,
         cg: deps.cg,
         now,
+        ...(onStage ? { onStage } : {}),
       });
+    if (/(^|[,;\s])respond-async($|[,;\s])/i.test(c.req.header('Prefer') ?? '')) {
+      // Asynchronous (builder, Dec 11): answer with a job id at once; the app polls GET /v1/checks/{id}.
+      // When the job is done, the app switches to result.id (the stored check), which outlives the job.
+      sweepJobs();
+      if (jobs.size >= MAX_JOBS) return c.json({ error: 'busy', message: 'The server is busy. Try again in a minute.' }, 503);
+      const id = `${JOB_PREFIX}${randomUUID()}`;
+      const job: Job = { status: 'running', stage: 'reading', finishedAt: null };
+      jobs.set(id, job);
+      const current = () => jobs.get(id) === job;
+      run((stage) => {
+        if (current()) job.stage = stage;
+      }).then(
+        (result) => {
+          if (current()) jobs.set(id, { status: 'done', result: { ...result, server_ms: now() - received }, finishedAt: now() });
+        },
+        (e: unknown) => {
+          if (current()) jobs.set(id, { status: 'error', ...checkErrorBody(e), server_ms: now() - received, finishedAt: now() });
+        },
+      );
+      c.header('Location', `/v1/checks/${id}`);
+      c.header('Preference-Applied', 'respond-async');
+      return c.json({ id, status: 'running', stage: job.stage }, 202);
+    }
+    try {
+      const result = await run();
       // Server time from request received to response ready (D5 metric 12); not part of the bundle.
       return c.json({ ...result, server_ms: now() - received });
     } catch (e) {
-      if (e instanceof CheckError) {
-        const messages: Record<CheckError['code'], string> = {
-          credit_floor: 'New checks are paused to keep samples and receipts working. Saved results still open.',
-          ocr_unavailable: 'Text recognition is unavailable right now. Try again later.',
-          data_timeout: 'The data took too long. Try again.',
-          unreadable_image: 'This file could not be read as an image.',
-          too_large: 'Images up to 8 MB and 10 megapixels.',
-        };
-        return c.json({ error: e.code, message: messages[e.code], server_ms: now() - received }, e.status as 413 | 422 | 503 | 504);
-      }
-      throw e;
+      if (!(e instanceof CheckError)) throw e; // the app's error handler answers 500 and logs the name only
+      const body = checkErrorBody(e);
+      return c.json({ error: body.error, message: body.message, server_ms: now() - received }, body.http_status as 413 | 422 | 500 | 503 | 504);
     }
   });
+
+  /** In-progress and recently finished asynchronous checks (memory only: one instance; B7). */
+  type Job =
+    | { status: 'running'; stage: CheckStage; finishedAt: null }
+    | { status: 'done'; result: CheckResult & { server_ms: number }; finishedAt: number }
+    | { status: 'error'; error: string; message: string; http_status: number; server_ms: number; finishedAt: number };
+  const jobs = new Map<string, Job>();
+  /** Job ids start with this, so an id the server no longer knows (a restart) is told apart from a bad id. */
+  const JOB_PREFIX = 'j_';
+  /** A finished job stays readable this long; the result itself is stored (unless transient) and keeps its own id. */
+  const JOB_TTL_MS = 10 * 60_000;
+  /** Running jobs are bounded by the check deadline; this caps memory across many IPs. */
+  const MAX_JOBS = 500;
+  const sweepJobs = () => {
+    for (const [id, j] of jobs) if (j.finishedAt !== null && now() - j.finishedAt > JOB_TTL_MS) jobs.delete(id);
+  };
+
+  /** A refused check as the API reports it. Anything unexpected is a 500 with no detail. */
+  function checkErrorBody(e: unknown): { error: string; message: string; http_status: number } {
+    if (e instanceof CheckError) {
+      const messages: Record<CheckError['code'], string> = {
+        credit_floor: 'New checks are paused to keep samples and receipts working. Saved results still open.',
+        ocr_unavailable: 'Text recognition is unavailable right now. Try again later.',
+        data_timeout: 'The data took too long. Try again.',
+        unreadable_image: 'This file could not be read as an image.',
+        too_large: 'Images up to 8 MB and 10 megapixels.',
+      };
+      return { error: e.code, message: messages[e.code], http_status: e.status };
+    }
+    // Name only: a message may quote text read from the screenshot.
+    console.error('check failed:', e instanceof Error ? e.name : typeof e);
+    return { error: 'server_error', message: 'Something went wrong on our side. Try again.', http_status: 500 };
+  }
 
   /** A stored check as the API serves it: the result with its bundle. */
   const storedResult = (row: StoredCheck) => ({ ...JSON.parse(row.resultJson), bundle: JSON.parse(row.bundleJson), cached: true });
 
   /** A stored result (no image). */
   app.get('/v1/checks/:id', (c) => {
+    sweepJobs();
+    const id = c.req.param('id');
+    const job = jobs.get(id);
+    if (job) {
+      const { finishedAt: _f, ...rest } = job;
+      return c.json({ id, ...rest });
+    }
+    if (id.startsWith(JOB_PREFIX)) {
+      return c.json({ error: 'check_lost', message: 'This check is no longer on the server (it restarted, or the check finished long ago). Send the screenshot again.' }, 410);
+    }
     const row = getCheckById(deps.db, c.req.param('id'));
     if (!row) return c.json({ error: 'not_found', message: 'No saved result with this id.' }, 404);
     return c.json(storedResult(row));

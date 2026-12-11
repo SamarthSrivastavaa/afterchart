@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { bundleHash, canonicalJson } from '../src/bundle.ts';
-import { constraintsFrom } from '../src/check.ts';
+import { constraintsFrom, runCheck, type CheckStage } from '../src/check.ts';
 import { createCoinGecko } from '../src/coingecko.ts';
 import { loadMethodConfig } from '../src/config.ts';
 import { DeadlineExceededError } from '../src/errors.ts';
@@ -569,5 +569,168 @@ describe('TEST_DATA_TIMEOUT (E Reliability: "a short-timeout test flag gives CAN
     expect(await json(await upload(flagged))).toMatchObject({ state: 'CANT_DATE', reason: 'data_timeout', cached: false });
     expect(await json(await upload(flagged, new Uint8Array([...PNG, 7])))).toMatchObject({ state: 'CANT_DATE', reason: 'data_timeout' }); // a new image of the same pool, caches warm
     expect(dataCalls(plain.ff)).toBe(before);
+  });
+});
+
+describe('asynchronous checks: POST with Prefer: respond-async, then poll GET /v1/checks/{id} (builder, Dec 11)', () => {
+  function uploadAsync(app: ReturnType<typeof setup>['app'], bytes: Uint8Array = PNG) {
+    const fd = new FormData();
+    fd.append('image', new File([bytes], 'x.png', { type: 'image/png' }));
+    return app.request('/v1/checks', { method: 'POST', body: fd, headers: { Prefer: 'respond-async' } });
+  }
+  const poll = async (app: ReturnType<typeof setup>['app'], id: string) => json(await app.request(`/v1/checks/${id}`));
+  async function untilDone(app: ReturnType<typeof setup>['app'], id: string, seen: string[] = []) {
+    for (let i = 0; i < 500; i++) {
+      const r = await poll(app, id);
+      if (r.status !== 'running') return r;
+      if (seen[seen.length - 1] !== r.stage) seen.push(r.stage);
+      await new Promise((res) => setTimeout(res, 1));
+    }
+    throw new Error('check never finished');
+  }
+
+  it('202 with an id and the first stage at once; polling ends with the same result as a synchronous check', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const vision: Vision = { annotate: async () => (await gate, { text: 'TESTSRC PRICE', words: [], width: null, height: null }) };
+    const { app } = setup({ parser: spikeParser(), vision });
+    const res = await uploadAsync(app);
+    expect(res.status).toBe(202);
+    const started = await json(res);
+    expect(started).toEqual({ id: expect.stringMatching(/^j_/), status: 'running', stage: 'reading' });
+    expect(res.headers.get('Location')).toBe(`/v1/checks/${started.id}`);
+    expect(res.headers.get('Preference-Applied')).toBe('respond-async');
+    expect(await poll(app, started.id)).toEqual({ id: started.id, status: 'running', stage: 'reading' });
+    release();
+    const seen: string[] = ['reading'];
+    const done = await untilDone(app, started.id, seen);
+    expect(Object.keys(done).sort()).toEqual(['id', 'result', 'status']); // no stale stage once done
+    expect(done).toMatchObject({ status: 'done', result: { state: 'DATED' } });
+    expect(typeof done.result.bundle_hash).toBe('string');
+    expect(typeof done.result.server_ms).toBe('number');
+    // The result keeps its own (stored) id, which outlives the job.
+    expect(await json(await app.request(`/v1/checks/${done.result.id}`))).toMatchObject({ id: done.result.id, state: 'DATED', cached: true });
+    // Stages come from the pipeline in order; fast stages may be passed between two polls.
+    const order = ['reading', 'finding_pool', 'matching', 'measuring_after'];
+    expect(seen.map((s) => order.indexOf(s))).toEqual([...seen.map((s) => order.indexOf(s))].sort((a, b) => a - b));
+    expect(seen.every((s) => order.includes(s))).toBe(true);
+
+    const sync = await json(await upload(setup({ parser: spikeParser() }).app));
+    expect(done.result.state).toBe(sync.state);
+    expect(done.result.windows).toEqual(sync.windows);
+  });
+
+  it('a check that stops early reports done with its CANT_DATE result; a refused one reports the error with its HTTP status', async () => {
+    const few = setup({ parser: testParser({ price: '$2.000', m5: '+100.0%' }) });
+    const a = await json(await uploadAsync(few.app));
+    expect(await untilDone(few.app, a.id)).toMatchObject({ status: 'done', result: { state: 'CANT_DATE', reason: 'too_few_readable_numbers' } });
+
+    const down = setup({ parser: spikeParser(), vision: null });
+    const b = await json(await uploadAsync(down.app));
+    const err = await untilDone(down.app, b.id);
+    expect(Object.keys(err).sort()).toEqual(['error', 'http_status', 'id', 'message', 'server_ms', 'status']);
+    expect(err).toMatchObject({ status: 'error', error: 'ocr_unavailable', http_status: 503, message: expect.stringMatching(/Text recognition is unavailable/) });
+  });
+
+  it('upload checks (type, rate limit) still answer the POST directly; unknown ids are 404, lost job ids 410', async () => {
+    const { app } = setup({ parser: spikeParser() });
+    const fd = new FormData();
+    fd.append('image', new File([new Uint8Array([1, 2, 3])], 'x.png', { type: 'image/png' }));
+    expect((await app.request('/v1/checks', { method: 'POST', body: fd, headers: { Prefer: 'respond-async' } })).status).toBe(415);
+    expect((await app.request('/v1/checks/nope')).status).toBe(404);
+    const lost = await app.request('/v1/checks/j_00000000-0000-0000-0000-000000000000');
+    expect(lost.status).toBe(410);
+    expect(await json(lost)).toMatchObject({ error: 'check_lost' });
+
+    const limited = setup({ parser: spikeParser() });
+    let last: Response | undefined;
+    for (let i = 0; i < 30 && last?.status !== 429; i++) last = await uploadAsync(limited.app, new Uint8Array([...PNG, i]));
+    expect(last!.status).toBe(429);
+    expect(last!.headers.get('Retry-After')).toMatch(/^\d+$/);
+  });
+
+  it('a finished job is readable for 10 minutes, then answers 410 check_lost', async () => {
+    const { app, clock } = setup({ parser: spikeParser() });
+    const id = (await json(await uploadAsync(app))).id;
+    await untilDone(app, id);
+    clock.advance(10 * 60_000);
+    expect((await poll(app, id)).status).toBe('done');
+    clock.advance(1);
+    expect((await app.request(`/v1/checks/${id}`)).status).toBe(410);
+  });
+
+  it("a check that joins an identical running check reports that check's current and later stages", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const vision: Vision = { annotate: async () => (await gate, { text: 'TESTSRC PRICE', words: [], width: null, height: null }) };
+    const { app } = setup({ parser: spikeParser(), vision });
+    const first = (await json(await uploadAsync(app))).id;
+    const second = (await json(await uploadAsync(app))).id;
+    expect(await poll(app, second)).toMatchObject({ status: 'running', stage: 'reading' });
+    release();
+    const [a, b] = await Promise.all([untilDone(app, first), untilDone(app, second)]);
+    expect(a.result.id).toBe(b.result.id);
+    expect(b.result.cached).toBe(true);
+  });
+
+  it('an unexpected error ends the job as a generic internal error, logging the error name only', async () => {
+    const boom: SourceParser = { ...spikeParser(), parse: () => { throw new Error('WALLET BALANCE 123'); } };
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (...a: unknown[]) => { logged.push(a.map(String).join(' ')); };
+    let done;
+    try {
+      const { app } = setup({ parser: boom });
+      done = await untilDone(app, (await json(await uploadAsync(app))).id);
+    } finally {
+      console.error = original;
+    }
+    expect(done).toMatchObject({ status: 'error', error: 'server_error', http_status: 500 }); // the same code as the synchronous 500
+    expect(JSON.stringify(done)).not.toContain('WALLET');
+    expect(logged).toEqual(['check failed: Error']);
+  });
+
+  it('a stored check is still served by the same GET, unchanged', async () => {
+    const { app } = setup({ parser: spikeParser() });
+    const r = await json(await upload(app));
+    const again = await json(await app.request(`/v1/checks/${r.id}`));
+    expect(again).toMatchObject({ id: r.id, state: 'DATED', cached: true });
+    expect(again.status).toBeUndefined();
+  });
+});
+
+describe('pipeline stages (onStage), in the real order', () => {
+  /** runCheck with setup()'s dependencies, collecting the stages it reports. */
+  async function stages(parser: SourceParser | null, extra: Partial<Parameters<typeof runCheck>[1]> = {}, route?: SetupOpts['route']) {
+    const { db, cg } = setup({ ...(parser ? { parser } : {}), ...(route ? { route } : {}) });
+    const method = loadMethodConfig();
+    const seen: CheckStage[] = [];
+    let outcome: unknown;
+    try {
+      outcome = await runCheck(PNG, {
+        db, cg, vision: ocrWith('TESTSRC PRICE'), cropper: sameBytes, parsers: parser ? [parser] : [],
+        method: { ...method.config, epsilon_level: 0.001 }, methodVersion: 'm', creditFloor: 0, now: () => NOW_MS,
+        onStage: (s) => seen.push(s), ...extra,
+      });
+    } catch (e) {
+      outcome = e;
+    }
+    return { seen, outcome };
+  }
+
+  it('DATED: reading, finding the pool, matching, measuring after', async () => {
+    const r = await stages(spikeParser());
+    expect((r.outcome as { state: string }).state).toBe('DATED');
+    expect(r.seen).toEqual(['reading', 'finding_pool', 'matching', 'measuring_after']);
+  });
+
+  it('stops where the check stops', async () => {
+    expect((await stages(testParser({ price: '$2.000', m5: '+100.0%' }))).seen).toEqual(['reading']); // too_few_readable_numbers
+    expect((await stages(null)).seen).toEqual(['reading']); // unsupported_source
+    const none = await stages(spikeParser(), {}, (u) => (u.pathname.endsWith('/search/pools') ? { status: 200, body: { data: [], included: [] } } : undefined));
+    expect(none.seen).toEqual(['reading', 'finding_pool']); // no_pools_for_ticker
+    const flat = await stages(testParser({ price: '$9.000', m5: '+100.0%', h1: '+100.0%' }));
+    expect((flat.outcome as { state: string }).state).toBe('CANT_DATE');
+    expect(flat.seen).toEqual(['reading', 'finding_pool', 'matching']); // no AFTER without DATED
   });
 });

@@ -147,6 +147,12 @@ Use a backend with an **empty database** (a cached result from an older method m
   5. If the scorer turns out to be wrong: commit the fix to `benchmark/runner/`, then run `npx tsx benchmark/runner/run.ts --set test --manifest benchmark\ground_truth\manifest.csv --transforms benchmark\transforms --score-only benchmark\results\results.jsonl --frozen-run-by-builder`. It writes into `benchmark/results/rescore-<time>/` and never touches the first outputs. Publish both.
 - Unblocks: G5, T48 (README results), T49.
 
+## 15. PROTOCOL v1 capture view: decide before Dec 12, 12:00 IST (protocol-v1-draft.md, section E)
+
+- Measured: 0 of 26 dev captures show a Pair or token address (only Chrome's lowercased 3-character URL prefix). At normal zoom, one screen can't show the ticker, price, 5M–24H row and Pair row together.
+- My proposal: **view 1** (Info tab, not scrolled). The alternative, view 3 (browser zoomed out so the whole Info tab fits), would need new probe captures.
+- If you want view 3 measured: take about 6 screenshots on the Seeker (3 Solana tokens; each once at Chrome zoom 50 % and once at 67 %, Info tab, everything on one screen). Then tell me which folder they are in, **and** confirm they may be used for this measurement only (they postdate the dev cutoff, so I will not put them in `benchmark/dev`).
+
 ## Later
 
 - T34 (after the deploy): the load test against the deployed backend, `npx tsx scripts/load-test.ts --api <URL>`, with p95 pasted into the decisions log (see Q28 for the per-client limit).

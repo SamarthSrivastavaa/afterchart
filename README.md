@@ -27,8 +27,7 @@ A screenshot carries no trustworthy time: file names, EXIF and file timestamps a
 
 | Source | Fields used | Notes |
 | --- | --- | --- |
-| [source 1] | [price, 5m/1h/6h/24h changes, pair, address fragment] | [subscript-zero convention, sign convention] |
-| [source 2] | [...] | [...] |
+| DexScreener (mobile web, `Info` tab) | `PRICE USD`; the 5M / 1H / 6H / 24H change row; the pair line (`TICKER / QUOTE`) and the chain line under it | Every number must be read identically by both OCR passes. Prices printed with subscript zeros (`$0.0₄5123`) are refused, not guessed: OCR misreads the subscript digit, so the changes carry the check. A chain other than Solana gives CAN'T DATE "unsupported chain". |
 
 Every answer is one of three states:
 
@@ -46,12 +45,12 @@ Every answer is one of three states:
 
 ```mermaid
 flowchart LR
-  A[Share sheet / gallery / sample] --> B[POST /v1/checks]
+  A[Share sheet / gallery / sample] --> B[POST /v1/checks, poll the job's stage]
   B --> C[tesseract.js OCR x2]
   C --> D[Source parser -> fields as intervals]
   D -->|unsupported or <3 constraints| X[CAN'T DATE + reason]
-  D --> E[CoinGecko pool search + filters]
-  E --> F[Day candles -> feasible days]
+  D --> E[Pool search: address first, ticker, quote filter, up to 30 candidates]
+  E --> F[Day candles for every candidate -> at most 5 feasible pools]
   F --> G[Hour candles -> feasible hours]
   G --> H[Minute candles -> feasible minutes]
   H --> I[Windows -> DATED / SEVERAL / CAN'T DATE]
@@ -67,7 +66,18 @@ flowchart LR
   Q --> R
 ```
 
-[Component list: `backend/src/` one file per stage (`ocr.ts`, `sources/`, `intervals.ts`, `candidates.ts`, `match.ts`, `after.ts`, `bundle.ts`, `receipts.ts`), the Expo app in `app/`.]
+**Components.** `backend/src/`, one file per stage:
+- `ocr.ts`: two tesseract.js passes.
+- `sources/`: per-source parsers.
+- `intervals.ts`: printed text to intervals.
+- `candidates.ts`: pool search and filters.
+- `match.ts`: coarse-to-fine feasibility.
+- `after.ts`: what happened next.
+- `bundle.ts`: the canonical evidence bundle.
+- `receipts.ts`: signatures, the memo and the Genesis check.
+- `coingecko.ts`: the only CoinGecko client.
+
+The Expo app is in `app/`, with its design system in `docs/design.md`.
 
 OCR stops at words and their boxes. Everything after it is deterministic code: per-source parsers bind labels to numbers by position and return nothing rather than guess. Both OCR passes must agree on every digit. There is no language model anywhere in reading or matching: no step after OCR generates text or numbers, and a number the two OCR passes read differently is not used. OCR can still misread a digit both times; the tolerances and the CAN'T DATE state are how the method handles that, and the benchmark measures it.
 
@@ -77,8 +87,8 @@ OCR stops at words and their boxes. Everything after it is deterministic code: p
 | --- | --- |
 | `GET /health` | Commit, method version, config hash |
 | `GET /health/deep` | CoinGecko key status, disk, credits (monitor) |
-| `POST /v1/checks` | Image → result JSON with its evidence bundle |
-| `GET /v1/checks/{id}` | A stored result |
+| `POST /v1/checks` | Image → result JSON with its evidence bundle. With `Prefer: respond-async`: 202 and a job id at once |
+| `GET /v1/checks/{id}` | A stored result, or a running job's real pipeline stage (`reading`, `finding_pool`, `matching`, `measuring_after`) and then its result |
 | `GET /v1/samples` | The saved sample results (the app ships its own copies, so samples open offline) |
 | `POST /v1/receipts` | Bundle hash, memo and message to sign |
 | `POST /v1/receipts/{hash}/message-signature` | Verify and store a signed message |
@@ -92,11 +102,13 @@ OCR stops at words and their boxes. Everything after it is deterministic code: p
 
 [Summary of `docs/method.md`, with links:]
 
-- **Intervals.** A printed number stands for every value that rounds to it: `$0.0₄5123` becomes [interval], `+12.3%` becomes `[12.25, 12.4]`, which covers both rounding and truncation.
+- **Intervals.** A printed number stands for every value that rounds to it: `+12.3%` becomes `[12.25, 12.4]`, which covers both rounding and truncation; `$0.002119` becomes `[0.0021185, 0.00212]`.
+- **Which pool.** A full address on screen is searched first. Otherwise the search is by ticker, up to 5 pages. Only pools whose base symbol is the ticker are kept, filtered by the quote symbol when both OCR passes read it. Up to 30 candidates get the day-candle check, and at most 5 pools that still fit go further; beyond that the answer is CAN'T DATE ([Q46](docs/decisions/questions.md)).
 - **Constraints.** The price is checked against each minute's low–high range. Each change is checked against the range of returns the candles allow over its horizon.
 - **Coarse to fine.** Days, then hours, then minutes. A coarser unit is ruled out only when no minute inside it could fit, so the true minute is never pruned ([property test](backend/test/match.property.test.ts)).
 - **Windows and states.** Fitting minutes merge into windows. One window is DATED, more than one is SEVERAL MOMENTS, and anything else is CAN'T DATE with a reason code.
-- **Tolerances.** ε = [value] for the price and τ = [values] pp for the changes, calibrated on dev captures by the stated rule (1.25 × the largest residual, rounded up to 0.1 pp): [calibration table in docs/method.md].
+- **Tolerances.** ε = 1 % for the price; τ = 1.0 / 1.5 / 3.1 / 2.0 pp for the 5m / 1h / 6h / 24h changes. These were calibrated on dev captures by the stated rule (1.25 × the largest residual, rounded up to 0.1 pp, never below the defaults): [calibration table](docs/method.md). The samples are small (2–13 observations per field).
+- **Quiet minutes.** CoinGecko leaves out the quiet minutes after a pool's last trade. They are filled flat at the last close only when a later trade proves them quiet; otherwise they count as unknown, which is never DATED ([method](docs/method.md)).
 - **Near-miss rule.** With the tolerances doubled, any window of another token, or any window more than 30 minutes away, turns DATED into SEVERAL MOMENTS; that window is marked as a weaker fit.
 - **AFTER definitions.** THEN is the median of minute closes in the window. NOW is the pool's price at fetch time. Change since is NOW / THEN − 1. The largest rise and fall after are based on hourly closes. The horizon is capped at 180 days. "LP withdrawals recorded by CoinGecko" appears only for PumpSwap and Meteora DAMM v2 pools, from May 2026; it is a measured sum of events and does not show who withdrew or why.
 
@@ -110,7 +122,7 @@ OCR stops at words and their boxes. Everything after it is deterministic code: p
 | `GET /onchain/networks/solana/pools/{pool}/liquidity_events` | `kind=remove`, `per_page`, `cursor` | LP withdrawals after the window |
 | `GET /key` | — | Remaining credits (the service pauses before they run out) |
 
-Plan: [plan tier]. Every call goes through one client with retries, a 400-a-minute token bucket, a 60-call cap per check and a cache; each call is listed in the result's evidence bundle (path, parameters, fetch time, response hash). Data: CoinGecko.
+Plan: [plan tier]. Every call goes through one client with retries, a 400-a-minute token bucket, an 88-call cap per check and a cache; each call is listed in the result's evidence bundle (path, parameters, fetch time, response hash). Data: CoinGecko.
 
 ## Accuracy benchmark
 
@@ -126,8 +138,8 @@ These numbers come from [N] screenshots captured by the builder in December 2026
 
 ### How Solana Mobile is used
 
-- **Template:** [the app started from `npx solana-mobile@latest create` (`expo-kit-wallet`): confirm at T06].
-- **Mobile Wallet Adapter:** [connect, then sign through Seed Vault on the Seeker: confirm at T31/G4].
+- **Template:** the app started from `npx solana-mobile@latest create` (`expo-kit-wallet`). Template features outside this app's scope were removed.
+- **Mobile Wallet Adapter:** connect, `signMessages` and `signAndSendTransactions` through `@wallet-ui/react-native-kit`. The app makes no RPC call: the wallet provider's client refuses RPC, and blockhashes and balances come from the backend. Seed Vault approval on the Seeker: [confirm at G4].
 - **Signed-message receipt:** the wallet signs `Afterchart receipt v1 / bundle: {hash} / issued: {time}` with `signMessages`, and the backend verifies the ed25519 signature.
 - **Memo anchor on Solana devnet:** one Memo instruction, `afterchart:v1:{hash}`, signed and sent with `signAndSendTransactions`. This is devnet, a test network. Demo transaction: [explorer link with `?cluster=devnet`].
 - **Genesis Token check:** the backend checks the signer with the official `@solana-mobile/skr-genesis-token` package, reading mainnet. When it passes, the receipt says "Issued by a wallet holding a Seeker Genesis Token (minted once per Seeker device)."
@@ -158,7 +170,10 @@ Verify any receipt yourself: `npx tsx scripts/verify-receipt.ts <backend URL> <h
 - Liquidity events exist only for PumpSwap and Meteora DAMM v2 pools, from May 2026; elsewhere the app says so.
 - A pool whose history starts after the screenshot cannot be dated ("history starts after this").
 - A clock printed on the screenshot (for example the UTC time some chart footers show) is never read. Afterchart dates a screenshot only from the market data it shows (price, market cap, % changes), so its windows are never narrower than those numbers allow, even when a clock is visible.
-- [Every open item from the T38 judge-path pre-check.]
+- The pair line (`TICKER / QUOTE`) must be on screen: without a readable ticker the pool cannot be looked up (CAN'T DATE "no ticker"). Common tickers with more than 30 pools of the printed quote are refused ("too many tokens"). A visible full address avoids both.
+- When the numbers fit too many moments (common for young, volatile pools), the answer is CAN'T DATE "too many moments" rather than a guess. In the dev diagnostic, the true moment was among the fitting windows every time ([diagnostic](benchmark/results/diagnostic-matching-2026-12-11.md)).
+- Days after a pool's last indexed trade are not searched. A screenshot taken in the first minutes after 00:00 UTC, before that day's first trade is indexed, may not be dated ([Q47](docs/decisions/questions.md)).
+- - [Every open item from the T38 judge-path pre-check.]
 
 ## Demo and submission
 

@@ -114,19 +114,35 @@ describe('client.check: upload, then poll the job for the real stage (builder, D
     const run = json(200, { id: 'j_1', status: 'running', stage: 'matching' })
     const { client, calls } = scripted(
       [json(202, { id: 'j_1', status: 'running', stage: 'reading' })],
-      [json(503, { error: 'busy' }), json(429, {}), run, json(502, {}), json(200, { id: 'j_1', status: 'done', result: dated() })],
+      [
+        json(503, { error: 'busy' }),
+        json(429, {}),
+        run,
+        json(502, {}),
+        json(200, { id: 'j_1', status: 'done', result: dated() }),
+      ],
     )
     expect((await client.check(PNG)).state).toBe('DATED')
     expect(calls.filter((c) => c.kind === 'upload')).toHaveLength(1)
 
-    const down = scripted([json(202, { id: 'j_1', status: 'running', stage: 'reading' })], [json(500, {}), json(500, {}), json(500, {}), json(500, {})])
+    const down = scripted(
+      [json(202, { id: 'j_1', status: 'running', stage: 'reading' })],
+      [json(500, {}), json(500, {}), json(500, {}), json(500, {})],
+    )
     await expect(down.client.check(PNG)).rejects.toMatchObject({ kind: 'server_error' })
   })
 
   it('a re-sent image reports its stages afresh, even the same stage as before', async () => {
     const { client } = scripted(
-      [json(202, { id: 'j_1', status: 'running', stage: 'matching' }), json(202, { id: 'j_2', status: 'running', stage: 'reading' })],
-      [json(410, {}), json(200, { id: 'j_2', status: 'running', stage: 'matching' }), json(200, { id: 'j_2', status: 'done', result: dated() })],
+      [
+        json(202, { id: 'j_1', status: 'running', stage: 'matching' }),
+        json(202, { id: 'j_2', status: 'running', stage: 'reading' }),
+      ],
+      [
+        json(410, {}),
+        json(200, { id: 'j_2', status: 'running', stage: 'matching' }),
+        json(200, { id: 'j_2', status: 'done', result: dated() }),
+      ],
     )
     const stages: string[] = []
     await client.check(PNG, (e) => e.phase === 'stage' && stages.push(e.stage))

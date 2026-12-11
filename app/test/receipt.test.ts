@@ -276,3 +276,29 @@ describe('unsupported source lists the supported apps (E)', () => {
     expect(resultView(cantDate('no_match'), 0, ['X']).reason!.next).toBeNull()
   })
 })
+
+describe('receipt screen helpers', () => {
+  it('explorer link on devnet; steps follow the flow', async () => {
+    const { explorerUrl, receiptSteps } = await import('../src/logic/receipt')
+    expect(explorerUrl('5abc')).toBe('https://explorer.solana.com/tx/5abc?cluster=devnet')
+    expect(receiptSteps('connected').map((s) => s.status)).toEqual(['active', 'pending', 'pending'])
+    expect(receiptSteps('signed').map((s) => s.status)).toEqual(['done', 'active', 'pending'])
+    expect(receiptSteps('sent').map((s) => s.status)).toEqual(['done', 'done', 'active'])
+    expect(receiptSteps('anchored').map((s) => s.status)).toEqual(['done', 'done', 'done'])
+  })
+})
+
+describe('where an anchor error leaves the flow', () => {
+  it('only a transaction that cannot anchor allows a new one; transient errors re-check the same one', async () => {
+    const { anchorErrorOutcome } = await import('../src/logic/receipt')
+    const { ApiError } = await import('../src/api/client')
+    expect(anchorErrorOutcome(new ApiError('bad_request', 400, null, 'failed'))).toBe('anchor_again')
+    expect(anchorErrorOutcome(new ApiError('bad_request', 400, null, 'signer_mismatch'))).toBe('anchor_again')
+    expect(anchorErrorOutcome(new ApiError('bad_request', 400, null, 'memo_mismatch'))).toBe('anchor_again')
+    expect(anchorErrorOutcome(new ApiError('conflict', 409, null, 'already_anchored'))).toBe('already')
+    expect(anchorErrorOutcome(new ApiError('not_found', 404))).toBe('sign_again')
+    expect(anchorErrorOutcome(new ApiError('bad_request', 400, null, 'not_found'))).toBe('check_again') // not on chain yet
+    expect(anchorErrorOutcome(new ApiError('timeout'))).toBe('check_again')
+    expect(anchorErrorOutcome(new ApiError('service_unavailable', 503, null, 'rpc_unavailable'))).toBe('check_again')
+  })
+})

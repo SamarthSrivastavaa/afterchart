@@ -2,7 +2,7 @@
  * The receipt flow (T31, B8), without React: Connect → "Sign receipt" (signMessages) →
  * "Anchor on Solana" (one Memo instruction on devnet, blockhash from the backend, sent with
  * signAndSendTransactions). The wallet is behind `WalletPort`, implemented on merge with the
- * template's Mobile Wallet Adapter code (app-src/MERGE.md); this module checks every text
+ * template's Mobile Wallet Adapter code (receipt/wallet.ts); this module checks every text
  * before it is signed and never signs anything the server sent that is not the B8 format.
  */
 import { ApiError, type Client } from '../api/client'
@@ -55,7 +55,13 @@ export interface WalletPort {
 }
 
 export class ReceiptError extends Error {
-  readonly code: 'draft_mismatch' | 'not_verified' | 'insufficient_devnet_sol' | 'bad_blockhash' | 'image_unreadable'
+  readonly code:
+    | 'draft_mismatch'
+    | 'not_verified'
+    | 'insufficient_devnet_sol'
+    | 'bad_blockhash'
+    | 'image_unreadable'
+    | 'wallet_changed'
   constructor(code: ReceiptError['code']) {
     super(code)
     this.name = 'ReceiptError'
@@ -198,6 +204,8 @@ export const RECEIPT_ERRORS: Record<ReceiptError['code'], string> = {
   insufficient_devnet_sol:
     'The wallet does not have enough devnet SOL for the network fee. Get some at faucet.solana.com, then try again.',
   bad_blockhash: 'The server sent an unexpected network answer, so nothing was sent. Try again.',
+  wallet_changed:
+    'The wallet is now on a different account than the one that connected, so nothing was signed. Go back and connect again.',
   image_unreadable:
     'The screenshot is no longer readable on this phone, so nothing was signed. Turn off publishing the screenshot, or share it again and run a new check to publish it.',
 }
@@ -242,4 +250,40 @@ export function receiptErrorText(e: unknown, step: 'sign' | 'anchor' = 'sign'): 
     return byCode ?? RECEIPT_API_ERRORS[e.kind] ?? 'The receipt could not be completed. Try again.'
   }
   return 'The receipt could not be completed. Try again.'
+}
+
+/** The devnet explorer page of a memo transaction. */
+export function explorerUrl(signature: string): string {
+  return `https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=devnet`
+}
+
+export type ReceiptStage = 'start' | 'connected' | 'signed' | 'sent' | 'anchored'
+export type ReceiptStepStatus = 'done' | 'active' | 'pending'
+
+/** The receipt's step indicator: Sign → Anchor on devnet → Verified (anchoring is optional). */
+export function receiptSteps(stage: ReceiptStage): { label: string; status: ReceiptStepStatus }[] {
+  const at = { start: 0, connected: 0, signed: 1, sent: 2, anchored: 3 }[stage]
+  return ['Sign', 'Anchor on devnet', 'Verified'].map((label, i) => ({
+    label,
+    status: i < at ? 'done' : i === at ? 'active' : 'pending',
+  }))
+}
+
+/**
+ * Where an error from the finality check (/tx) leaves the flow (review, Dec 11):
+ * - `check_again`: pending, transient or not yet on chain: re-post the same signature only.
+ * - `anchor_again`: this transaction cannot anchor the receipt (failed, wrong signer, wrong memo):
+ *   back to "signed"; a new transaction is safe because this one anchors nothing.
+ * - `already`: another transaction anchors this receipt: show the receipt page.
+ * - `sign_again`: the server holds no signed receipt with this hash.
+ */
+export type AnchorErrorOutcome = 'check_again' | 'anchor_again' | 'already' | 'sign_again'
+
+export function anchorErrorOutcome(e: unknown): AnchorErrorOutcome {
+  if (e instanceof ApiError) {
+    if (e.code === 'failed' || e.code === 'signer_mismatch' || e.code === 'memo_mismatch') return 'anchor_again'
+    if (e.code === 'already_anchored') return 'already'
+    if (e.kind === 'not_found') return 'sign_again'
+  }
+  return 'check_again'
 }

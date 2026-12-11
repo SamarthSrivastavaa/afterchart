@@ -80,6 +80,8 @@ describe('figures layout and spoken prices', () => {
     expect(spokenUsd('$0.002119')).toBe('0.002119 dollars')
     expect(spokenUsd('$1.2M')).toBe('1.2 million dollars')
     expect(spokenUsd('n/a')).toBe('n/a')
-    expect(speakPrices('median of 3 minute closes; the screenshot shows $0.002119')).toBe('median of 3 minute closes; the screenshot shows 0.002119 dollars')
+    expect(speakPrices('median of 3 minute closes; the screenshot shows $0.002119')).toBe(
+      'median of 3 minute closes; the screenshot shows 0.002119 dollars',
+    )
   })
 })

@@ -15,7 +15,9 @@ import { ResultView } from '../../ui/ResultView'
 import { Screen } from '../../ui/Screen'
 import { ERRORS } from '../../logic/errors'
 
-const EXTRA = ['Loading', 'Error: offline', 'Error: server'] as const
+/** Every service error the app can show (logic/errors.ts), plus the loading state. */
+const ERROR_KEYS = Object.keys(ERRORS) as (keyof typeof ERRORS)[]
+const EXTRA = ['Loading', ...ERROR_KEYS.map((k) => `Error: ${k}`)]
 
 export default function Gallery() {
   const [pick, setPick] = useState(0)
@@ -87,8 +89,9 @@ export default function Gallery() {
         <ResultSkeleton />
       ) : (
         <ErrorNotice
-          error={names[pick] === 'Error: offline' ? ERRORS.offline : ERRORS.server_error}
+          error={ERRORS[(names[pick] ?? '').replace('Error: ', '') as keyof typeof ERRORS] ?? ERRORS.unknown}
           onRetry={() => {}}
+          onHome={() => {}}
         />
       )}
     </Screen>

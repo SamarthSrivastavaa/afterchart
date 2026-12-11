@@ -38,7 +38,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T28 | blocked-on-me | — | Test capture session 2 and gallery screenshots |
 | T29 | blocked-on-me | — | Final test captures (before Dec 12 18:00 IST), hashes, PROTOCOL v1 push by 19:00 IST (Q36) |
 | T30 | done-with-placeholder | `e78ccd4` (RFC 8032 vectors pass) | A real devnet memo transaction end to end (G4) |
-| T31 | done-with-placeholder | `db9a176` (`app-src/src/logic/receipt.ts`, `useReceipt.ts`, `receipt/[hash].tsx`) | The wallet port is `PLACEHOLDER(T31)` until the template's MWA code is merged (`app-src/src/receipt/wallet.ts`) |
+| T31 | done-with-placeholder | Dec 11 receipt commit | Wallet port with @wallet-ui/react-native-kit (`signMessages`, `signAndSendTransactions`); no RPC in the app; session-only wallet authorization; never two transactions per receipt. Fake Wallet and Seeker checks are on the device checklist |
 | T32 | blocked-on-me | — | Real devnet receipt from the Seeker (gate G4) |
 | T33 | done-with-placeholder | `57c274c` | Run from a fresh clone on another machine against the G4 receipt |
 | T34 | done-with-placeholder | `8d7c6c7`; schedule every 30 min (builder, Dec 9) | Push, set `AFTERCHART_API`, a green monitor run, the load test with p95 recorded, auto-deploy off at the freeze |

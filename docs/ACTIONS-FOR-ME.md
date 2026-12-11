@@ -55,7 +55,7 @@ The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captu
 ## 5. T06 app skeleton and merge (blocks the device build, T26 G3, T31/T32 G4)
 
 - In the repo root: `npx solana-mobile@latest create`, choose `expo-kit-wallet`, name the project `app`. Build the development client on the Seeker and run the template's devnet memo flow once (T06). Record the Expo SDK version in the decisions log.
-- The app's screens and logic are written and tested in `app-src/` (STATUS T22–T25, T31). Once `app/` exists, tell me and I will merge them following `app-src/MERGE.md` (copy steps, `npx expo install expo-sharing expo-image-picker expo-asset`, the `expo-sharing` plugin in `app.json`, and wiring the wallet port to the template's MWA code). The device checks at the end of MERGE.md are yours.
+- Done Dec 11: the app is merged into `app/` (STATUS T22–T25, T31). The device checks are yours: `docs/app-device-checklist.md`, "Check on the device". Start with `cd app && npx expo run:android`, then the state gallery from Home.
 - Unblocks: T26 (G3), T31 device test, T32 (G4), T38, T43.
 
 ## 6. T07 deploy (blocks T16 latency, T20 p95, T34 monitor, T38, receipts on the device). Only after item 1's push.
@@ -85,8 +85,8 @@ Use a backend with an **empty database** (a cached result from an older method m
 
 ## 10. T25 samples (after item 6 and real checks; before T38)
 
-- Pick three real results from dev captures: one DATED, one SEVERAL MOMENTS or CAN'T DATE, and one more (as `app-src/assets/samples/README.md` says). Each must be a check stored on the deployed backend (not `data_timeout` or `data_unavailable`).
-- For each: save `GET <API>/v1/checks/<id>` to `app-src/assets/samples/<name>.json` (or `app/assets/samples/` after the merge) and copy its screenshot next to it. Steps and file names are in `app-src/assets/samples/README.md`. Check the screenshot shows nothing private.
+- Pick three real results from dev captures: one DATED, one SEVERAL MOMENTS or CAN'T DATE, and one more (as `app/assets/samples/README.md` says). Each must be a check stored on the deployed backend (not `data_timeout` or `data_unavailable`).
+- For each: save `GET <API>/v1/checks/<id>` to `app/assets/samples/<name>.json` and copy its screenshot next to it. Steps and file names are in `app/assets/samples/README.md`. Check the screenshot shows nothing private.
 - On Render, set `SAMPLE_CHECK_IDS=<id1>,<id2>,<id3>` (display order) and redeploy. `GET <API>/v1/samples` then lists them.
 - **Decision needed (Q34):** "Run again live" on a sample returns the backend's cached result, because results are cached by image (B4). Choose one and write it in the decisions log: reword the E item to "runs the sample's screenshot through the live service", or approve a backend change that re-computes NOW and AFTER for cached results.
 - Unblocks: T25 acceptance (samples open in airplane mode), T38.

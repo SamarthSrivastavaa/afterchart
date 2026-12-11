@@ -1,14 +1,16 @@
-# Merging app-src/ into app/ (T22–T25, T31)
+# App: merge record and on-device checklist (T22–T25, T31)
 
-`app/` is created by T06 (`npx solana-mobile@latest create`, template `expo-kit-wallet`). The app was written here first, against PLAN B9's layout (`app/` routes, `src/api`, `src/ui`, `src/receipt`, `assets/samples`). Pure logic is in `src/logic/` and `src/config/`, and is tested from the backend's Vitest (`../app-src/test`), so the UI only lays out strings.
+The merge of `app-src/` into `app/` was done on Dec 11 (`app-src/` removed); the items below that are still open are checks on the phone.
+
+`app/` is created by T06 (`npx solana-mobile@latest create`, template `expo-kit-wallet`). The app was written here first, against PLAN B9's layout (`app/` routes, `src/api`, `src/ui`, `src/receipt`, `assets/samples`). Pure logic is in `src/logic/` and `src/config/`, and is tested from the backend's Vitest (`../app/test`), so the UI only lays out strings.
 
 ## Copy
 
 - [x] `app-src/src/*` → `app/src/` (keep the template's own `src/` files; no name clashes expected: check `src/ui`, `src/api`).
-- [ ] (partly done Dec 11: index, handle-share, check/[id], +native-intent are in `app/src/app/`; receipt/[hash] and samples still to port) `app-src/app/*` → `app/app/`: `index.tsx` (replace the template's home, or move the template's wallet screen under another route), `handle-share.tsx`, `check/[id].tsx`, `samples.tsx`, `receipt/[hash].tsx`, `+native-intent.ts`. If the template already has `+native-intent.ts`, combine the two: the `expo-sharing` hostname goes to `/handle-share`.
+- [x] (Dec 11: index, handle-share, check/[id], how/[id], receipt/[hash], +native-intent in `app/src/app/`; Home lists the samples) `app-src/app/*` → `app/app/`: `index.tsx` (replace the template's home, or move the template's wallet screen under another route), `handle-share.tsx`, `check/[id].tsx`, `samples.tsx`, `receipt/[hash].tsx`, `+native-intent.ts`. If the template already has `+native-intent.ts`, combine the two: the `expo-sharing` hostname goes to `/handle-share`.
 - [x] `app-src/assets/samples/` → `app/assets/samples/`.
 - [x] Tests: move `app-src/test/` to `app/test/` and change `backend/vitest.config.ts` (`../app-src/test` → `../app/test`) and `backend/package.json` typecheck (`../app-src/tsconfig.logic.json` → the moved file), or run them with the template's test runner. They import only `vitest`, `fast-check` and relative files.
-- [ ] Delete `app-src/` once `app/` builds and the tests pass from the new place.
+- [x] Delete `app-src/` once `app/` builds and the tests pass from the new place (Dec 11; typecheck, lint and tests pass, no device build yet).
 
 ## Dependencies (PLAN B2 only)
 
@@ -25,7 +27,7 @@
 - [ ] `src/config/api.ts` `API_BASE_URL` = the Render URL (PLACEHOLDER(T07)).
 - [x] `src/config/sources.ts` `SUPPORTED_SOURCES` = the sources registered in `backend/src/sources/index.ts` (`['DexScreener']` since Dec 10, checked by a backend test).
 - [ ] `src/samples/index.ts`: the three samples (PLACEHOLDER(T25); `assets/samples/README.md`).
-- [ ] `src/receipt/wallet.ts`: implement `WalletPort` with the template's code (PLACEHOLDER(T31)):
+- [x] `src/receipt/wallet.ts`: `useWalletPort()` implements `WalletPort` with @wallet-ui/react-native-kit (Dec 11); the provider's client refuses RPC calls:
   - `connect`: the template's authorize/connect; return the account's base58 address.
   - `signMessage`: MWA `signMessages` on the exact bytes given; return the signature (or the signed payload, which the backend also accepts).
   - `signAndSendMemo`: the template's memo flow on **devnet**. One Memo instruction with the given text, the connected account as fee payer and signer, and the given blockhash and `lastValidBlockHeight` (from the backend, not an RPC). Send with `signAndSendTransactions` (not the deprecated `signTransactions`), and return the signature in base58.

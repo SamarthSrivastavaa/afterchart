@@ -23,7 +23,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T13 | blocked-on-me | — | 20 dev captures, before Dec 10 22:00 IST (the dev cutoff, Q36) |
 | T14 | done | `772ec92` (tool); Dec 11 calibration | Run `2026-12-11T08-02-12-873Z`: τ6h 2.0 → 3.1 pp (S1-01), other values at the B6 defaults; n = 2–13 per field (provisional). Found and fixed the quiet-unit gap in CoinGecko series (docs/method.md); Q47 open |
 | T15 | blocked-on-me | — | Needs T03 to find a second source |
-| T16 | blocked-on-me | `1d9702f` (dry-run tooling) | Tooling done (`--first 20 --dryrun`); the dry run (Dec 11 morning, Q36) needs dev captures, source specs, the T14 calibration and an empty-database backend (ACTIONS item 9) |
+| T16 | done (gates proposed) | `1d9702f` (tooling); Dec 11 dry run | `benchmark/results/dryrun-2026-12-11.md`: 0 of 17 confidently wrong, 0 DATED (14 `no_ticker`). G1 part 2 and G2 are PROPOSED — awaiting the builder (decisions Dec 11: G1 part 2 is vacuous here; G2's 0 % reflects the capture framing) |
 | T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 |
 | T18 | done | `125e983`, `1be6c87` | — |
 | T19 | done | `d65534a`, `4e7cd97`, `f9621c9` (pipeline integration test) | — |

@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+@import 'uniwind';
+
+@import 'heroui-native/styles';
+@source '../node_modules/heroui-native/lib';
+
+/*
+ * Afterchart theme (docs/design.md). Values mirror src/theme/tokens.ts; test/theme.test.ts keeps
+ * them in step. Dark only in v1: both variants carry the same values.
+ */
+@layer theme {
+  :root {
+    @variant light {
+      --background: #0B0D10;
+      --foreground: #F1F3F6;
+      --surface: #12161B;
+      --surface-foreground: #F1F3F6;
+      --surface-secondary: #191E25;
+      --surface-secondary-foreground: #F1F3F6;
+      --surface-tertiary: #212732;
+      --surface-tertiary-foreground: #F1F3F6;
+      --overlay: #191E25;
+      --overlay-foreground: #F1F3F6;
+      --muted: #A9B2BE;
+      --default: #191E25;
+      --default-foreground: #F1F3F6;
+      --accent: #7DA6FF;
+      --accent-foreground: #0B0D10;
+      --success: #3FD49A;
+      --success-foreground: #0B0D10;
+      --warning: #F2B84B;
+      --warning-foreground: #0B0D10;
+      --danger: #FF7A7A;
+      --danger-foreground: #0B0D10;
+      --border: #2A313B;
+      --separator: #2A313B;
+      --focus: #7DA6FF;
+      --link: #7DA6FF;
+      --field-background: #191E25;
+      --field-foreground: #F1F3F6;
+      --field-placeholder: #A9B2BE;
+    }
+    @variant dark {
+      --background: #0B0D10;
+      --foreground: #F1F3F6;
+      --surface: #12161B;
+      --surface-foreground: #F1F3F6;
+      --surface-secondary: #191E25;
+      --surface-secondary-foreground: #F1F3F6;
+      --surface-tertiary: #212732;
+      --surface-tertiary-foreground: #F1F3F6;
+      --overlay: #191E25;
+      --overlay-foreground: #F1F3F6;
+      --muted: #A9B2BE;
+      --default: #191E25;
+      --default-foreground: #F1F3F6;
+      --accent: #7DA6FF;
+      --accent-foreground: #0B0D10;
+      --success: #3FD49A;
+      --success-foreground: #0B0D10;
+      --warning: #F2B84B;
+      --warning-foreground: #0B0D10;
+      --danger: #FF7A7A;
+      --danger-foreground: #0B0D10;
+      --border: #2A313B;
+      --separator: #2A313B;
+      --focus: #7DA6FF;
+      --link: #7DA6FF;
+      --field-background: #191E25;
+      --field-foreground: #F1F3F6;
+      --field-placeholder: #A9B2BE;
+    }
+  }
+}

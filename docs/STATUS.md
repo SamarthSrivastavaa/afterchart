@@ -13,7 +13,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T03 | blocked-on-me | `docs/sources.md`, two rounds (Dec 10) | Source #1 chosen: DexScreener (`Info` tab); #2 GeckoTerminal; GMGN skipped for now. Remaining: DexScreener's ticker (icon in the pair, ACTIONS item 2) and dev captures to confirm the layout |
 | T04 | done-with-placeholder | `2bfa8ea`, `e738c33`; PROTOCOL clarified in `a508043` (Q22, Q23); split moved to Dec 10 22:00 IST, test until Dec 12 18:00 IST, commitment by Dec 12 19:00 IST (builder, Dec 10; Q36) ; v0 filled (Q37) and force-pushed as `361f3e9` (Dec 10, about 18:31 IST) | Your part: the registration time from GitHub into the decisions log, time.is offset, the `adb pull -a` modified-time check on the first capture, 8–10 dev captures (before Dec 10 22:00 IST), pool check; 11 dev captures in S1 (Dec 10, 19:55–19:59 IST), manifest with token addresses PENDING (pool check) |
 | T05 | done-with-placeholder | `47686d7` (verified offline) | Your 3 hand-typed dev cases and the run (gate G1 part 1) |
-| T06 | done-with-placeholder | `app/` created Dec 10 with `npx solana-mobile@latest create app --template gh:solana-mobile/templates/mobile/expo-kit-wallet --pm npm --skip-git` (CLI 0.6.0, non-interactive); Expo SDK ~58.0.20, expo-router ~58.0.27. Not committed yet (review pending) | Your part: build the development client on the Seeker and run the template's devnet memo flow; then the share-sheet check |
+| T06 | done | Dec 11 app commit | `app/` (expo-kit-wallet, Expo ~58) committed with the cut-list template parts removed (.skr domain, wallet balance and activity, tools, client RPC); `android/` is generated. Package id `com.anonymous.app` is PLACEHOLDER(T43) |
 | T07 | done-with-placeholder | `b6f7ff0`, `e051ffc`, `8a13fb1` | Render deploy and `/health`, `/health/deep` outputs |
 | T08 | done-with-placeholder | `ff8f165`, `8cd2c63`, `e672acd` (sharp); tesseract.js swap (Q42) | OCR runs offline with the bundled model; OCR for every dev capture, 10 fields spot-checked |
 | T09 | done | `344c4e7`, `f9e4cde`, Q43; Q44 (ticker past the copy icon) | DexScreener registered in `SPECS` (Dec 10): 26 recorded dev fixtures with hand labels pass with **0 wrong** (24 detected, 105 of 156 numbers read, ticker where the pair line shows). `gmgn.ts` kept, unregistered |
@@ -29,10 +29,10 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T19 | done | `d65534a`, `4e7cd97`, `f9621c9` (pipeline integration test) | — |
 | T20 | done-with-placeholder | `3131be4` (`799d6c8` fixed a test it left failing) | Median and p95 latency on dev captures; verify the client-IP hop count on Render |
 | T21 | blocked-on-me | — | Test capture session 1 |
-| T22 | done-with-placeholder | `db9a176` (`app-src/app/handle-share.tsx`, gallery in `index.tsx`) | Merge into `app/` after T06 (`app-src/MERGE.md`); share from Telegram and Photos on the Seeker |
-| T23 | done-with-placeholder | `db9a176` (`app-src/src/logic/result.ts`, `headline.ts`, `ResultView.tsx`) | Merge; render on the device; `API_BASE_URL` is `PLACEHOLDER(T07)` |
-| T24 | done-with-placeholder | `e9a921f` (fingerprint in the bundle), `db9a176` (`howWeKnow.ts`, `HowWeKnow.tsx`) | Merge; check on the device |
-| T25 | done-with-placeholder | `17df8fe` (`GET /v1/samples`), `db9a176` (samples, error states) | Three sample results and screenshots (`app-src/assets/samples/README.md`, `PLACEHOLDER(T25)`), `SAMPLE_CHECK_IDS` on Render; "Run again live" vs the cache needs your decision (Q34) |
+| T22 | done-with-placeholder | Dec 11 app commit; `4ba316b` (async checks) | Share intake and gallery picker in `app/`; the progress view shows the server's real stages (polling). On-device share from Telegram and Photos still to verify (PLACEHOLDER(T22)) |
+| T23 | done-with-placeholder | Dec 11 app commit | Result screen to the design brief (docs/design.md); every state in the dev Gallery. `API_BASE_URL` is PLACEHOLDER(T07); not yet seen on a device |
+| T24 | done-with-placeholder | Dec 11 app commit | How we know: evidence table with verdicts, candidates with their search status, data calls collapsed, method version. Not yet seen on a device |
+| T25 | done-with-placeholder | Dec 11 app commit | Home with designed empty, error and offline states; the three samples are PLACEHOLDER(T25) (need saved real results and the deployed server) |
 | T26 | blocked-on-me | — | Gate G3 on the Seeker |
 | T27 | blocked-on-me | — | PnL gate; only if G3 passes before Dec 11 19:00 |
 | T28 | blocked-on-me | — | Test capture session 2 and gallery screenshots |

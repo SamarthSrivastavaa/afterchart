@@ -5,7 +5,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OcrResult, OcrWord } from '../src/ocr.ts';
 import { DEXSCREENER } from '../src/sources/dexscreener.ts';
-import { SUPPORTED_SOURCES } from '../../app-src/src/config/sources.ts';
 import { SPECS } from '../src/sources/index.ts';
 import { makeParser } from '../src/sources/parser.ts';
 import { checkCase, type FixtureCase, type Labels } from './fixture-check.ts';
@@ -200,7 +199,6 @@ describe('DexScreener spec (T03 survey geometry)', () => {
 
   it('is registered (dev fixtures pass with zero wrong values; the ticker is readable)', () => {
     expect(SPECS.map((s) => s.id)).toEqual(['dexscreener']);
-    // the app lists the same sources by display name
-    expect(SUPPORTED_SOURCES).toEqual(['DexScreener']);
+    // the app's list of the same sources by display name is checked in app-client.test.ts
   });
 });

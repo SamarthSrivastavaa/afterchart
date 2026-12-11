@@ -1,5 +1,5 @@
 {
-  "//": "The app-client contract test imports both the backend (NodeNext, .ts extensions) and app-src (Bundler, no extensions); Bundler resolution accepts both.",
+  "//": "The app-client contract test imports both the backend (NodeNext, .ts extensions) and app/ (Bundler, no extensions); Bundler resolution accepts both.",
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "module": "ESNext",

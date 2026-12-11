@@ -1,14 +1,16 @@
 /**
- * Contract test: the app's own client (app-src/src/api/client.ts) against the real backend
+ * Contract test: the app's own client (app/src/api/client.ts) against the real backend
  * app, with `app.request` as the transport. Catches drift between the routes, statuses and
  * error codes the server sends and what the app maps them to. Also pins the app's reason
  * texts to the backend's reason-code types, so a new code cannot ship without wording.
  */
 import { describe, expect, it } from 'vitest';
-import { createClient, type RawResponse, type Transport } from '../../app-src/src/api/client';
-import { REASONS, REJECTIONS } from '../../app-src/src/logic/reasons';
-import { dated } from '../../app-src/test/fixtures';
+import { createClient, type RawResponse, type Transport } from '../../app/src/api/client';
+import { SUPPORTED_SOURCES } from '../../app/src/config/sources';
+import { REASONS, REJECTIONS } from '../../app/src/logic/reasons';
+import { dated } from '../../app/test/fixtures';
 import type { CandidateReason, RejectionReason } from '../src/candidates.ts';
+import { SPECS } from '../src/sources/index.ts';
 import { createCoinGecko } from '../src/coingecko.ts';
 import { loadMethodConfig } from '../src/config.ts';
 import { putCheck } from '../src/db.ts';
@@ -31,18 +33,18 @@ function setup() {
   const files = new Map<string, Uint8Array<ArrayBuffer>>([['file://shot.png', PNG]]);
   const raw = async (res: Response): Promise<RawResponse> => ({ status: res.status, body: await res.text(), retryAfter: res.headers.get('retry-after') });
   const transport: Transport = {
-    async upload(url, field, file, onProgress) {
+    async upload(url, field, file, onProgress, _timeout, headers) {
       const fd = new FormData();
       fd.append(field, new File([files.get(file.uri)!], file.name, { type: file.type }));
       onProgress(1);
-      return raw(await app.request(new URL(url).pathname, { method: 'POST', body: fd }));
+      return raw(await app.request(new URL(url).pathname, { method: 'POST', body: fd, headers }));
     },
     async request(url, init) {
       const u = new URL(url);
       return raw(await app.request(u.pathname + u.search, { method: init.method, headers: init.json === undefined ? undefined : { 'content-type': 'application/json' }, body: init.json === undefined ? undefined : JSON.stringify(init.json) }));
     },
   };
-  return { db, client: createClient('https://api.test/', transport) };
+  return { db, client: createClient('https://api.test/', transport, { pollMs: 1 }) };
 }
 
 function store(db: ReturnType<typeof setup>['db']) {
@@ -83,6 +85,13 @@ describe("the app's client against the real backend routes", () => {
     await expect(client.blockhash(ADDR)).rejects.toMatchObject({ kind: 'service_unavailable', code: 'solana_unavailable' });
     await expect(client.createReceipt('chk-none', ADDR)).rejects.toMatchObject({ kind: 'not_found' });
     await expect(client.createReceipt(r.id, ADDR, 'aGVsbG8=')).rejects.toMatchObject({ kind: 'bad_request', code: 'image_mismatch' });
+  });
+});
+
+describe('the app lists the sources the backend registers', () => {
+  it('by display name, the same set as SPECS', () => {
+    const display: Record<string, string> = { dexscreener: 'DexScreener', geckoterminal: 'GeckoTerminal', gmgn: 'GMGN' };
+    expect(SUPPORTED_SOURCES).toEqual(SPECS.map((s) => display[s.id] ?? s.id));
   });
 });
 

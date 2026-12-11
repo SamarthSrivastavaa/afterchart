@@ -1,0 +1,39 @@
+{
+  "//": "Typechecks the app's pure logic and API client (no React Native types needed) with the backend's TypeScript: cd backend && npx tsc -p ../app/tsconfig.logic.json. The template tsconfig excludes test/; these run with the backend Vitest.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "types": [
+      "node"
+    ],
+    "typeRoots": [
+      "../backend/node_modules/@types"
+    ],
+    "paths": {
+      "vitest": [
+        "./../backend/node_modules/vitest"
+      ],
+      "fast-check": [
+        "./../backend/node_modules/fast-check"
+      ]
+    },
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src/api",
+    "src/logic",
+    "src/theme/tokens.ts",
+    "src/dev/states.ts",
+    "src/dev/synthetic.ts",
+    "test"
+  ]
+}

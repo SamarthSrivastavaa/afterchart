@@ -1,0 +1,96 @@
+/**
+ * Development only: every Result state, from saved dev results and labelled synthetic examples,
+ * for screenshots on the phone (builder's design brief). Not reachable in a release build.
+ */
+import { useState } from 'react'
+import { Pressable, View } from 'react-native'
+import { GALLERY_STATES } from '../../dev/states'
+import { color, radius, space } from '../../theme/tokens'
+import { AppText } from '../../ui/AppText'
+import { Card } from '../../ui/Card'
+import { ResultSkeleton } from '../../ui/Loading'
+import { ErrorNotice } from '../../ui/ErrorNotice'
+import { HowWeKnowView } from '../../ui/HowWeKnowView'
+import { ResultView } from '../../ui/ResultView'
+import { Screen } from '../../ui/Screen'
+import { ERRORS } from '../../logic/errors'
+
+const EXTRA = ['Loading', 'Error: offline', 'Error: server'] as const
+
+export default function Gallery() {
+  const [pick, setPick] = useState(0)
+  const [how, setHow] = useState(false)
+  if (!__DEV__)
+    return (
+      <Screen>
+        <AppText>Not available in this build.</AppText>
+      </Screen>
+    )
+  const names = [...GALLERY_STATES.map((g) => g.name), ...EXTRA]
+  const g = GALLERY_STATES[pick]
+  return (
+    <Screen>
+      <AppText variant="label" tone="textSecondary">
+        State gallery (development only)
+      </AppText>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
+        {names.map((n, i) => (
+          <Pressable
+            key={n}
+            onPress={() => setPick(i)}
+            accessibilityRole="button"
+            accessibilityState={{ selected: i === pick }}
+            style={{
+              minHeight: 44,
+              justifyContent: 'center',
+              paddingHorizontal: space.md,
+              borderRadius: radius.chip,
+              borderWidth: 1,
+              borderColor: i === pick ? color.accent : color.hairline,
+              backgroundColor: i === pick ? color.surface2 : color.surface1,
+            }}
+          >
+            <AppText variant="caption" tone={i === pick ? 'text' : 'textSecondary'}>
+              {n}
+            </AppText>
+          </Pressable>
+        ))}
+      </View>
+      {g ? (
+        <>
+          <Card level={2}>
+            <AppText variant="caption" tone="several">
+              {g.provenance}
+            </AppText>
+          </Card>
+          {how ? (
+            <HowWeKnowView result={g.result} offsetMinutes={330} />
+          ) : (
+            <ResultView
+              result={g.result}
+              offsetMinutes={330}
+              savedLabel={null}
+              actions={{ onHowWeKnow: () => setHow(true), onReceipt: () => {} }}
+            />
+          )}
+          {how ? (
+            <Pressable
+              onPress={() => setHow(false)}
+              accessibilityRole="button"
+              style={{ minHeight: 44, justifyContent: 'center' }}
+            >
+              <AppText tone="accent">Back to the result</AppText>
+            </Pressable>
+          ) : null}
+        </>
+      ) : names[pick] === 'Loading' ? (
+        <ResultSkeleton />
+      ) : (
+        <ErrorNotice
+          error={names[pick] === 'Error: offline' ? ERRORS.offline : ERRORS.server_error}
+          onRetry={() => {}}
+        />
+      )}
+    </Screen>
+  )
+}

@@ -50,6 +50,7 @@ export type MatchConfig = Pick<
   | 'w_max_minutes'
   | 'merge_gap_minutes'
   | 'max_feasible_hours_per_pool'
+  | 'max_feasible_pools'
   | 'max_windows'
   | 'min_constraints'
   | 'near_miss_tolerance_factor'
@@ -76,6 +77,8 @@ export type ReasonCode =
   | 'no_record'
   | 'too_many_moments'
   | 'too_many_hours'
+  | 'too_many_tokens'
+  | 'too_many_pools'
   | 'window_too_wide'
   | 'too_few_constraints_checked'
   | 'incomplete_record'
@@ -87,7 +90,13 @@ export type ReasonCode =
 export interface PoolTrace {
   pool: string;
   token: string;
-  status: 'searched' | 'too_many_hours' | 'no_data';
+  /**
+   * `not_reached`: the check ended before this pool's day candles arrived.
+   * `ruled_out`: no day passed stage 0, even at doubled tolerances; nothing finer was fetched.
+   * `days_only`: passed stage 0, but the check ended (pool cap, another pool's limit, an error) before its hours.
+   * `searched`: hours, and minutes where feasible, were searched.
+   */
+  status: 'not_reached' | 'ruled_out' | 'days_only' | 'searched' | 'too_many_hours' | 'no_data';
   /** First and last day searched (UTC day starts). DATED means "within this range". */
   searchedFrom: number | null;
   searchedTo: number | null;
@@ -403,6 +412,8 @@ interface PoolState {
   candles: Record<Timeframe, Map<number, Candle>>;
   /** Units already requested (present or not), so absent units are never re-requested. */
   requested: Record<Timeframe, Set<number>>;
+  daysNormal: number[];
+  daysDoubled: number[];
   hoursNormal: number[];
   hoursDoubled: number[];
 }
@@ -446,7 +457,7 @@ function newPoolState(input: PoolInput): PoolState {
     trace: {
       pool: input.pool,
       token: input.token,
-      status: 'searched',
+      status: 'not_reached',
       searchedFrom: null,
       searchedTo: null,
       feasibleDays: [],
@@ -457,17 +468,31 @@ function newPoolState(input: PoolInput): PoolState {
     },
     candles: { day: new Map(), hour: new Map(), minute: new Map() },
     requested: { day: new Set(), hour: new Set(), minute: new Set() },
+    daysNormal: [],
+    daysDoubled: [],
     hoursNormal: [],
     hoursDoubled: [],
   };
 }
 
-/** Stages 0 and 1 for one pool. The state is registered by the caller first, so its trace survives errors. */
-async function searchPool(st: PoolState, normal: Widened, doubled: Widened, nowS: number): Promise<void> {
-  const input = st.input;
-  // Stage 0: day candles, one call (about 6 months; older history is not searched).
+/** Stage 0's verdict on a pool's day candles: days feasible at the configured and the doubled tolerances. */
+export function feasibleDays(days: Map<number, Candle>, normal: Widened, doubled: Widened): { normal: number[]; doubled: number[] } {
+  const all = [...days.keys()].sort((a, b) => a - b);
+  return {
+    normal: all.filter((d) => unitFeasible(days, DAY, d, normal).ok),
+    doubled: all.filter((d) => unitFeasible(days, DAY, d, doubled).ok),
+  };
+}
+
+/**
+ * Stage 0 for one pool: day candles, one call (about 6 months; older history is not searched).
+ * A pool with no day feasible even at doubled tolerances is ruled out: it can hold neither a
+ * window nor a near-miss window. The state is registered by the caller first, so its trace
+ * survives errors.
+ */
+async function stageZero(st: PoolState, normal: Widened, doubled: Widened): Promise<void> {
   st.trace.calls += 1;
-  for (const c of await input.source.fetch('day', undefined, MAX_ROWS)) st.candles.day.set(c.t, c);
+  for (const c of await st.input.source.fetch('day', undefined, MAX_ROWS)) st.candles.day.set(c.t, c);
   const allDays = [...st.candles.day.keys()].sort((a, b) => a - b);
   if (allDays.length === 0) {
     st.trace.status = 'no_data';
@@ -475,19 +500,27 @@ async function searchPool(st: PoolState, normal: Widened, doubled: Widened, nowS
   }
   st.trace.searchedFrom = allDays[0]!;
   st.trace.searchedTo = allDays[allDays.length - 1]!;
-  const daysNormal = allDays.filter((d) => unitFeasible(st.candles.day, DAY, d, normal).ok);
-  const daysDoubled = allDays.filter((d) => unitFeasible(st.candles.day, DAY, d, doubled).ok);
-  st.trace.feasibleDays = daysNormal;
+  ({ normal: st.daysNormal, doubled: st.daysDoubled } = feasibleDays(st.candles.day, normal, doubled));
+  st.trace.feasibleDays = st.daysNormal;
+  st.trace.status = st.daysDoubled.length === 0 ? 'ruled_out' : 'days_only';
+}
 
-  // Stage 1: hour candles across the doubled-feasible days (a superset of the feasible days)
-  // and their lags, so the near-miss test needs no second hour pass.
-  const hourUnitsDoubled = children(daysDoubled, DAY, HOUR);
+/**
+ * Stage 1: hour candles across the doubled-feasible days (a superset of the feasible days)
+ * and their lags, so the near-miss test needs no second hour pass.
+ */
+async function stageOne(st: PoolState, normal: Widened, doubled: Widened, nowS: number): Promise<void> {
+  const hourUnitsDoubled = children(st.daysDoubled, DAY, HOUR);
   await load(st, 'hour', withLags(hourUnitsDoubled, HOUR, doubled), nowS);
-  st.hoursNormal = evaluate(st.candles.hour, HOUR, children(daysNormal, DAY, HOUR), normal, st.createdAt, nowS).map((v) => v.t);
+  st.hoursNormal = evaluate(st.candles.hour, HOUR, children(st.daysNormal, DAY, HOUR), normal, st.createdAt, nowS).map((v) => v.t);
   st.hoursDoubled = evaluate(st.candles.hour, HOUR, hourUnitsDoubled, doubled, st.createdAt, nowS).map((v) => v.t);
   st.trace.feasibleHours = st.hoursNormal;
   st.trace.nearMissHours = st.hoursDoubled;
+  st.trace.status = 'searched';
 }
+
+/** Stage-0 calls in flight at once (the 400/min bucket in coingecko.ts still paces them). */
+const STAGE0_CONCURRENCY = 6;
 
 async function minuteWindows(st: PoolState, hours: number[], w: Widened, gap: number, weakerFit: boolean, nowS: number): Promise<Window[]> {
   const minuteUnits = children(hours, HOUR, MINUTE);
@@ -513,17 +546,29 @@ export async function matchPools(pools: PoolInput[], c: Constraints, cfg: MatchC
   const states: PoolState[] = [];
   const traces = () => states.map((s) => s.trace);
   try {
-    for (const p of pools) {
-      const st = newPoolState(p);
-      states.push(st);
-      await searchPool(st, normal, doubled, nowS);
+    // Stage 0 on every candidate before the cap applies (builder decision, Dec 10): only pools
+    // with a day feasible at doubled tolerances, or with no record at all (which may hide a
+    // match), count toward max_feasible_pools.
+    for (const p of pools) states.push(newPoolState(p));
+    for (let i = 0; i < states.length; i += STAGE0_CONCURRENCY) {
+      // Settle the whole batch before reacting to a failure, so no call is still running (and
+      // writing to the trace or the budget's call log) after this function has returned.
+      const settled = await Promise.allSettled(states.slice(i, i + STAGE0_CONCURRENCY).map((st) => stageZero(st, normal, doubled)));
+      const failure = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected');
+      if (failure) throw failure.reason;
+    }
+    const live = states.filter((s) => s.trace.status !== 'ruled_out');
+    if (live.length > cfg.max_feasible_pools) {
+      return cantDate(new Set(live.map((s) => s.input.token)).size === 1 ? 'too_many_pools' : 'too_many_tokens', traces());
+    }
+    for (const st of live) {
+      if (st.trace.status !== 'days_only') continue;
+      await stageOne(st, normal, doubled, nowS);
       if (st.hoursNormal.length > cfg.max_feasible_hours_per_pool) {
         st.trace.status = 'too_many_hours';
         return cantDate('too_many_hours', traces());
       }
-      if (st.trace.status === 'searched') {
-        st.trace.minuteWindows = await minuteWindows(st, st.hoursNormal, normal, gap, false, nowS);
-      }
+      st.trace.minuteWindows = await minuteWindows(st, st.hoursNormal, normal, gap, false, nowS);
     }
     const moments = mergeMoments(
       states.flatMap((s) => s.trace.minuteWindows),

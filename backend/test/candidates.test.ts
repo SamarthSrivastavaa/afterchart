@@ -8,6 +8,7 @@ import {
   isInformative,
   normSymbol,
   parseSearch,
+  SEARCH_PAGE_SIZE,
   selectCandidates,
   type SearchPool,
 } from '../src/candidates.ts';
@@ -110,6 +111,43 @@ describe('selectCandidates (B6)', () => {
     expect(selectCandidates(few, 'Blip', [ends('2Ssq', 'f46c')], 5, { searchTruncated: true }).status).toBe('ok');
   });
 
+  describe('quote filter, cap of 30, fragment priority (builder decision, Dec 10)', () => {
+    it('a quote read by both passes keeps only pools with that quote; others are rejected as quote_mismatch', () => {
+      const r = selectCandidates(pools, 'Blip', [], 30, { quote: 'SOL' });
+      expect(r.status).toBe('ok');
+      expect(r.candidates).toHaveLength(11);
+      expect(r.candidates.every((c) => c.quoteSymbol === 'SOL')).toBe(true);
+      expect(r.rejected.filter((x) => x.reason === 'quote_mismatch').map((x) => x.quoteSymbol).sort()).toEqual(['USDC', 'USDC', 'USDC', 'WBTC']);
+      expect(selectCandidates(pools, 'Blip', [], 30, { quote: ' $sol ' }).candidates).toHaveLength(11); // same normalisation as tickers
+      expect(selectCandidates(pools, 'Blip', [], 30, { quote: 'WBTC' }).candidates.map((c) => c.pool)).toEqual([POOL]);
+    });
+
+    it('no quote (unread or passes disagree) means no quote filter', () => {
+      for (const quote of [null, undefined, '']) expect(selectCandidates(pools, 'Blip', [], 30, { quote }).candidates).toHaveLength(15);
+    });
+
+    it("no same-ticker pool with the printed quote is CAN'T DATE no_pools_for_pair", () => {
+      const r = selectCandidates(pools, 'Blip', [], 30, { quote: 'BONK' });
+      expect(r).toMatchObject({ status: 'cant_date', reason: 'no_pools_for_pair' });
+      expect(r.rejected.filter((x) => x.reason === 'quote_mismatch')).toHaveLength(15);
+    });
+
+    it('a readable address fragment takes priority: the quote filter is not applied to it', () => {
+      const r = selectCandidates(pools, 'Blip', [ends('2Ssq', 'f46c')], 30, { quote: 'SOL' });
+      expect(r.status).toBe('ok');
+      expect(r.candidates.map((c) => c.pool)).toEqual([POOL]); // a WBTC pool, named by its address
+    });
+
+    it('the cap of 30 counts pools after the quote filter: 30 evaluate, 31 do not', () => {
+      const many = (n: number, quote: string) =>
+        Array.from({ length: n }, (_, i) => ({ ...pools[1]!, pool: `Pool${quote}${i}`, baseToken: `Tok${quote}${i}`, baseSymbol: 'Blip', quoteSymbol: quote }));
+      expect(selectCandidates(many(30, 'SOL'), 'Blip', [], 30, { quote: 'SOL' }).status).toBe('ok');
+      expect(selectCandidates(many(31, 'SOL'), 'Blip', [], 30, { quote: 'SOL' })).toMatchObject({ status: 'cant_date', reason: 'too_many_tokens' });
+      // 31 same-ticker pools, 30 after the quote filter: ok.
+      expect(selectCandidates([...many(30, 'SOL'), ...many(1, 'USDC')], 'Blip', [], 30, { quote: 'SOL' }).status).toBe('ok');
+    });
+  });
+
   it('property: candidates are input pools of the ticker that match every fragment, token = base token', () => {
     fc.assert(
       fc.property(fc.subarray(pools), fc.constantFrom('Blip', 'BLIPS', 'mɔ'), fc.boolean(), (sub, ticker, withFrag) => {
@@ -163,33 +201,97 @@ describe('findCandidates', () => {
     expect(r.searchTruncated).toBe(false);
   });
 
-  it('marks a search with two full pages as truncated', async () => {
-    const { cg } = cgWith(() => ({ status: 200, body: blip }));
-    const r = await findCandidates(cg, { ticker: 'Blip', fragments: [] }, new CheckBudget(60), 100);
+  it('pages on while pages are full, up to 5: five full pages without an answer are truncated, too_many_tokens', async () => {
+    const { ff, cg } = cgWith(() => ({ status: 200, body: blip })); // the same 15 Blip pools on every page
+    const r = await findCandidates(cg, { ticker: 'Blip', fragments: [] }, new CheckBudget(85), 30);
+    expect(ff.requests.map((x) => x.url.searchParams.get('page'))).toEqual(['1', '2', '3', '4', '5']);
     expect(r.searchTruncated).toBe(true);
     expect(r.reason).toBe('too_many_tokens');
   });
 
-  it('falls back to a search by the full address after no_pools_for_ticker or address_not_found only', async () => {
-    const full = { kind: 'full' as const, address: MAIN };
-    const a = cgWith((q) => ({ status: 200, body: q === MAIN ? blip : empty }));
-    const r = await findCandidates(a.cg, { ticker: 'Blip', fragments: [full] }, new CheckBudget(60), 20);
-    expect(r.status).toBe('ok');
-    expect(r.queries).toEqual(['blip', MAIN]);
-    expect(r.candidates.every((c) => c.token === MAIN)).toBe(true);
+  /** A full page of `n` distinct Blip pools paired with `quote`, plus filler rows of another symbol. */
+  function page(tag: string, n: number, quote: string) {
+    const row0 = blip.data[1]! as unknown as { id: string; attributes: Record<string, unknown>; relationships: Record<string, { data: { id: string } }> };
+    const data = Array.from({ length: SEARCH_PAGE_SIZE }, (_, i) => {
+      const base = i < n ? `solana_B${tag}${i}` : `solana_O${tag}${i}`;
+      return { ...row0, id: `solana_${tag}${i}`, attributes: { ...row0.attributes, address: `Pool${tag}${i}` }, relationships: { ...row0.relationships, base_token: { data: { id: base } }, quote_token: { data: { id: `solana_Q${quote}` } } } };
+    });
+    const included = [
+      ...data.map((d, i) => ({ id: d.relationships.base_token.data.id, type: 'token', attributes: { address: `Tok${tag}${i}`, symbol: i < n ? 'Blip' : 'OTHER' } })),
+      { id: `solana_Q${quote}`, type: 'token', attributes: { address: `Quote${quote}`, symbol: quote } },
+      ...(blip.included as Array<{ type?: string }>).filter((x) => x.type === 'dex'),
+    ];
+    return { data, included };
+  }
 
-    const b = cgWith(() => ({ status: 200, body: empty }));
-    await findCandidates(b.cg, { ticker: 'Blip', fragments: [] }, new CheckBudget(60), 5); // no full address
-    expect(b.ff.requests).toHaveLength(1);
+  it('stops paging once more than 30 pools of the printed quote are counted: too_many_tokens, not truncated', async () => {
+    const { ff, cg } = cgWith((_q, p) => ({ status: 200, body: page(`p${p}`, 12, 'SOL') }));
+    const r = await findCandidates(cg, { ticker: 'Blip', quote: 'SOL', fragments: [] }, new CheckBudget(85), 30);
+    expect(ff.requests).toHaveLength(3); // 12 + 12 + 12 = 36 > 30
+    expect(r).toMatchObject({ reason: 'too_many_tokens', searchTruncated: false });
+  });
+
+  it('other-symbol and other-quote rows do not end the search: up to 30 pools of the quote are evaluated', async () => {
+    const pages: Record<string, unknown> = { '1': page('a', 10, 'SOL'), '2': page('b', 20, 'USDC'), '3': page('c', 10, 'SOL'), '4': { data: page('d', 5, 'SOL').data.slice(0, 5), included: page('d', 5, 'SOL').included } };
+    const { ff, cg } = cgWith((_q, p) => ({ status: 200, body: pages[p] }));
+    const r = await findCandidates(cg, { ticker: 'Blip', quote: 'SOL', fragments: [] }, new CheckBudget(85), 30);
+    expect(ff.requests).toHaveLength(4);
+    expect(r.status).toBe('ok');
+    expect(r.candidates).toHaveLength(25);
+    expect(r.rejected.filter((x) => x.reason === 'quote_mismatch')).toHaveLength(20);
+  });
+
+  it('a full page from the address search is merged with the ticker pages; every pool is counted once', async () => {
+    const full = { kind: 'full' as const, address: MAIN };
+    const { ff, cg } = cgWith((q, p) => ({ status: 200, body: q === MAIN ? blip : p === '1' ? { data: blip.data.slice(0, 7), included: blip.included } : empty }));
+    const r = await findCandidates(cg, { ticker: 'Blip', fragments: [full] }, new CheckBudget(85), 30);
+    expect(r.queries).toEqual([MAIN, 'blip']);
+    expect(ff.requests).toHaveLength(2);
+    expect(r.candidates).toHaveLength(9);
+    expect(r.candidates.length + r.rejected.length).toBe(20); // duplicates from page 1 counted once
+  });
+
+  it('a readable full address is searched first and takes priority over the ticker search', async () => {
+    const full = { kind: 'full' as const, address: MAIN };
+    const notFull = { data: blip.data.slice(0, SEARCH_PAGE_SIZE - 1), included: blip.included };
+    const a = cgWith((q) => ({ status: 200, body: q === MAIN ? notFull : empty }));
+    const r = await findCandidates(a.cg, { ticker: 'Blip', quote: 'SOL', fragments: [full] }, new CheckBudget(60), 30);
+    expect(r.status).toBe('ok');
+    expect(r.queries).toEqual([MAIN]);
+    expect(a.ff.requests).toHaveLength(1);
+    expect(r.candidates.every((c) => c.token === MAIN)).toBe(true);
+    expect(r.candidates.map((c) => c.pool)).toContain(POOL); // a WBTC pool: no quote filter under a fragment
 
     const c = cgWith(() => ({ status: 200, body: { data: blip.data.slice(0, 5), included: blip.included } }));
-    await findCandidates(c.cg, { ticker: 'Blip', fragments: [{ kind: 'full', address: POOL }] }, new CheckBudget(60), 5);
-    expect(c.ff.requests).toHaveLength(1); // ticker search already found it
+    const rc = await findCandidates(c.cg, { ticker: 'Blip', fragments: [{ kind: 'full', address: POOL }] }, new CheckBudget(60), 5);
+    expect(rc.queries).toEqual([POOL]);
+    expect(rc.candidates.map((x) => x.pool)).toEqual([POOL]);
+  });
+
+  it('falls back to the ticker search when the address search finds nothing of the ticker; no full address → ticker only', async () => {
+    const full = { kind: 'full' as const, address: MAIN };
+    const a = cgWith((q) => ({ status: 200, body: q === MAIN ? empty : blip }));
+    const r = await findCandidates(a.cg, { ticker: 'Blip', fragments: [full] }, new CheckBudget(60), 30);
+    expect(r.queries).toEqual([MAIN, 'blip']);
+    expect(r.status).toBe('ok');
+    expect(r.candidates).toHaveLength(9);
+
+    const b = cgWith(() => ({ status: 200, body: empty }));
+    await findCandidates(b.cg, { ticker: 'Blip', fragments: [] }, new CheckBudget(60), 5);
+    expect(b.ff.requests).toHaveLength(1);
+  });
+
+  it('passes the quote to the selection', async () => {
+    const { cg } = cgWith((_q, page) => ({ status: 200, body: page === '1' ? { data: blip.data.slice(0, 19), included: blip.included } : empty }));
+    const r = await findCandidates(cg, { ticker: 'Blip', quote: 'USDC', fragments: [] }, new CheckBudget(60), 30);
+    expect(r.candidates.every((c) => c.quoteSymbol === 'USDC')).toBe(true);
+    expect(r.candidates.length).toBeGreaterThan(0);
   });
 
   it('maps budget, HTTP and parse failures to reason codes, keeping the queries', async () => {
     const ok = cgWith(() => ({ status: 200, body: blip }));
-    const r1 = await findCandidates(ok.cg, { ticker: 'Blip', fragments: [] }, new CheckBudget(1), 5);
+    // Cap 30: page 1 (15 Blip pools) leaves the count open, so page 2 is needed and over budget.
+    const r1 = await findCandidates(ok.cg, { ticker: 'Blip', fragments: [] }, new CheckBudget(1), 30);
     expect(r1).toMatchObject({ status: 'cant_date', reason: 'search_budget_exceeded', queries: ['blip'] });
     const down = cgWith(() => ({ status: 500 }));
     expect((await findCandidates(down.cg, { ticker: 'Blip', fragments: [] }, new CheckBudget(60), 5)).reason).toBe('data_unavailable');

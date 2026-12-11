@@ -280,7 +280,12 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
     else if (usable < deps.method.min_constraints) reason = 'too_few_readable_numbers';
     else {
       const ticker = extraction.ticker.status === 'read' ? extraction.ticker.value : null;
-      candidates = await findCandidates(deps.cg, { ticker, fragments: extraction.address_fragments.map((f) => f.fragment) }, budget, deps.method.max_candidates);
+      candidates = await findCandidates(
+        deps.cg,
+        { ticker, quote: extraction.quote_symbol.status === 'read' ? extraction.quote_symbol.value : null, fragments: extraction.address_fragments.map((f) => f.fragment) },
+        budget,
+        deps.method.max_candidates,
+      );
       if (candidates.status !== 'ok') reason = candidates.reason;
       else {
         match = await matchPools(

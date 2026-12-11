@@ -28,6 +28,7 @@ export const REASONS: Readonly<Record<string, ReasonText>> = {
   no_ticker: T('The token symbol could not be read clearly.', 'Share a screenshot where the pair name (e.g. TOKEN / SOL) is visible.'),
   no_pools_for_ticker: T("CoinGecko's on-chain data has no pool for this token symbol."),
   address_not_found: T('No pool for this symbol matches the address shown on the screenshot.'),
+  no_pools_for_pair: T("CoinGecko's on-chain data has no pool for this symbol paired with the quote shown on the screenshot."),
   too_many_tokens: T('Too many different tokens share this symbol to tell which one this is.', 'A screenshot that shows the token or pair address would narrow it down.'),
   too_many_pools: T('This token trades in too many pools to check them all.', 'A screenshot that shows the pair address would narrow it down.'),
   // match.ts
@@ -56,6 +57,7 @@ export const REJECTIONS: Readonly<Record<string, string>> = {
   symbol_mismatch: 'different symbol',
   ticker_is_quote: 'the symbol is the quote side of this pool',
   fragment_mismatch: 'address does not match the one on screen',
+  quote_mismatch: 'paired with a different quote than the one on screen',
 };
 
 export const rejectionText = (code: string): string => (Object.hasOwn(REJECTIONS, code) ? REJECTIONS[code]! : 'not used');

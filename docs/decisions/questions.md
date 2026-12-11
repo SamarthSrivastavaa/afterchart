@@ -424,3 +424,30 @@ Cloud Vision was replaced by tesseract.js (decisions log, Dec 10). After the rev
 - **Not used as a signal:** the quote token in the `PRICE` box (`WBNB`, `ETH`, `HYPE`, `USDT`). Stablecoins and wrapped tokens exist on several chains, so a quote is a guess about the chain, not a reading of it.
 - **Dev rows:** the 9 non-Solana rows (robinhood 3, bsc 4, elysium 2) carry `excluded: out of scope: chain (...)` in `notes`. The calibration and the dry-run subset skip `excluded:` rows, and the scorer leaves them out. A full dev run still sends them, but they are not scored (Q22). Their OCR fixtures stay in the fixture check.
 - **App:** "This chart is from a pool on another chain. Afterchart dates Solana pools only." Next step: "Share a screenshot of a Solana token page."
+
+## Q46 (T10, T11) Candidate narrowing: quote filter, 30 candidates, stage 0 before the cap of 5
+
+- **Builder's decision (Dec 10, late evening):**
+  1. Reject a market-cap pre-filter. It would compare with today's market cap, which is unsound for older screenshots.
+  2. Accept a quote filter when both OCR passes agree on the quote symbol.
+  3. `max_candidates` 30. Stage 0 (day candles) runs on all of them before the cap of 5. More than 30 after the quote filter, with no address fragment, is CAN'T DATE "too many tokens with this ticker".
+  4. Raise the per-check call cap only as far as this needs; keep the 400/min bucket.
+  5. A readable Pair-address fragment takes priority over the ticker search.
+- **Why (from the dev run):** S1-01 (`TWO / SOL`) ended as `too_many_tokens`: 27 same-ticker pools against a cap of 5. A cap counted before any data lets the number of look-alike tokens, not the evidence, decide.
+- **As built:**
+  - **Quote filter (`candidates.ts`):** applies only when the extraction's `quote_symbol` has status `read` (both passes agree). Pools of the ticker with another quote are rejected as `quote_mismatch` (app: "paired with a different quote than the one on screen"). If none is left, the result is `no_pools_for_pair` (new CandidateReason). Quote symbols are compared with the same normalisation as tickers (NFKC, `$`, case).
+  - **Fragments first:** a full address on screen is searched first (one call). If that finds no pool of the ticker that matches the fragments, the ticker search runs as before. When any informative fragment is used, the quote filter is **not** applied, because the address names the pool outright and a quote filter could only remove that pool.
+  - **Stage 0 on every candidate (`match.ts`):** day candles for all candidates (at most 6 calls at a time; the 400/min bucket still paces them). A pool with no day feasible **at doubled tolerances** is `ruled_out`, and nothing finer is fetched for it. Doubled, not configured, because the near-miss test searches at doubled tolerances; a pool ruled out at the configured tolerances could still hold a weaker-fit window.
+  - **The cap of 5 (`max_feasible_pools`):** counts pools that pass stage 0 **plus pools with no record at all**. A pool without a record may hide a match, and it already blocks DATED (`incomplete_record`).
+  - **More than 5 counted:** CAN'T DATE `too_many_tokens`, or `too_many_pools` when they all belong to one token, before any hour call. I read "SEVERAL MOMENTS or CAN'T DATE as now" as "the same answer as a cap overrun today": a cap overrun is CAN'T DATE. SEVERAL MOMENTS still comes from the later stages when 2–5 windows remain.
+  - **Call cap: 60 → 88.**
+    - **Before:** up to 3 searches + 5 day calls = 8 calls.
+    - **Now:** up to 6 searches (address + 5 ticker pages) + 30 day calls = 36 calls, so 28 more.
+    - The headroom for hours, minutes, the near-miss test and AFTER stays at 52.
+    - The 400/min bucket is unchanged. A check that reaches 30 candidates uses about 36 calls before stage 1, so fewer such checks fit in a minute.
+- **Paging (review fix):** the ticker search pages on while pages are full, up to `MAX_SEARCH_PAGES` = 5. It stops as soon as more than 30 pools remain after the filters (`too_many_tokens`; the count is known). Five full pages without that answer leave the count unknown, which is also `too_many_tokens`. Without paging, two full pages (40 rows, other symbols included) would have refused before the cap of 30 could apply.
+  - **Probe, Dec 10 (output not saved):** `TWO` pages 1–6 were all full, with 13, 9, 10, 10, 8 and 10 `TWO/SOL` pools. S1-01 therefore stops on page 3 (32 > 30). The true pool ranked first on page 1, but rank is not evidence.
+- **Address search:** a full address is searched first. Its result stands only on a page that is not full; a full page is merged with the ticker pages, so the pools of a token with 20 or more pools are not cut off. A prefix…suffix fragment cannot be searched; it filters the ticker pages (up to 5). That is the limit of decision item 5.
+- **Trace statuses:** `not_reached` (the check ended before the pool's day candles arrived), `ruled_out`, `days_only` (passed stage 0, but not searched further), `searched`, `too_many_hours`, `no_data`.
+- **Builder (Dec 11):** approved; the reading of ">5 feasible" is correct.
+- **Evidence that stage 0 is safe (`test/stage0.dev.test.ts`):** the true pool's day candles were recorded (`scripts/record-stage0.ts`, through coingecko.ts) for the 17 in-scope dev captures with OCR fixtures. In 15 of them, the constraints parsed from the recorded OCR (2–5 numbers) keep T*'s day feasible, at doubled and also at configured tolerances. The other two never reach the check: S1-20's pool returns no day candles (kept as `no_data`), and S1-26's source is not detected. This is in-sample and the pools are young (1–4 days of history), so stage 0 has little to discriminate on here. Its value against look-alike tokens is not measured on dev.

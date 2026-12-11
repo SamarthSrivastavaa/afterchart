@@ -24,7 +24,7 @@ function field(raw: string, kind: 'level' | 'change', agreement: NumberField['pa
   return { raw, value: p.value, interval: p.interval, decimals: p.decimals, notation: p.notation, box: null, pass_agreement: agreement, status: 'read' };
 }
 
-function testParser(printed: Partial<Record<'price' | 'm5' | 'h1' | 'h6' | 'h24', string>>, tickerStatus: 'read' | 'unreadable' = 'read', chain?: Extraction['chain']): SourceParser {
+function testParser(printed: Partial<Record<'price' | 'm5' | 'h1' | 'h6' | 'h24', string>>, tickerStatus: 'read' | 'unreadable' = 'read', chain?: Extraction['chain'], quote: Extraction['quote_symbol'] = ABSENT_TEXT): SourceParser {
   return {
     id: 'testsrc',
     anchors: ['TESTSRC'],
@@ -33,7 +33,7 @@ function testParser(printed: Partial<Record<'price' | 'm5' | 'h1' | 'h6' | 'h24'
     parse: (): Extraction => ({
       source: { id: 'testsrc', anchors_found: ['TESTSRC'] },
       ticker: { raw: 'TEST', value: 'TEST', box: null, status: tickerStatus },
-      quote_symbol: ABSENT_TEXT,
+      quote_symbol: quote,
       address_fragments: [],
       price_usd: printed.price ? field(printed.price, 'level') : ABSENT_NUMBER,
       market_cap_usd: ABSENT_NUMBER,
@@ -222,6 +222,20 @@ describe("CAN'T DATE and data failures (Q19)", () => {
     for (const chain of [{ raw: 'Solana', value: 'solana', box: null, status: 'read' as const }, { raw: 'Soiana', value: null, box: null, status: 'unreadable' as const }]) {
       const { app } = setup({ parser: testParser({ price: '$2.000', m5: '+100.0%', h1: '+100.0%' }, 'read', chain) });
       expect((await json(await upload(app))).reason, chain.raw).not.toBe('unsupported_chain');
+    }
+  });
+
+  it('the quote filters candidates only when read by both passes (Q46): TEST / USDC read → no_pools_for_pair; unreadable → searched', async () => {
+    const usdc = (status: 'read' | 'unreadable') => ({ raw: 'USDC', value: status === 'read' ? 'USDC' : null, box: null, status });
+    const p = { price: '$2.000', m5: '+100.0%', h1: '+100.0%' };
+    const read = setup({ parser: testParser(p, 'read', undefined, usdc('read')) });
+    const r = await json(await upload(read.app));
+    expect(r).toMatchObject({ state: 'CANT_DATE', reason: 'no_pools_for_pair' });
+    expect(r.bundle.candidates.rejected.map((x: { reason: string }) => x.reason)).toEqual(['quote_mismatch']);
+    expect(read.ff.requests.some((q) => q.url.pathname.includes('/ohlcv/'))).toBe(false);
+    for (const quote of [usdc('unreadable'), ABSENT_TEXT, { raw: 'SOL', value: 'SOL', box: null, status: 'read' as const }]) {
+      const { app } = setup({ parser: testParser(p, 'read', undefined, quote) });
+      expect((await json(await upload(app))).state, String(quote.raw)).toBe('DATED');
     }
   });
 

@@ -114,7 +114,11 @@ describe('config', () => {
     expect(a.config.epsilon_level).toBe(0.01);
     expect(a.config.tau_pp).toEqual({ m5: 1.0, h1: 1.5, h6: 2.0, h24: 2.0 });
     expect(a.config.w_max_minutes).toBe(120);
-    expect(a.config.max_calls_per_check).toBe(60);
+    // Builder decision, Dec 10: 30 candidates get the day check, 5 feasible pools go further;
+    // the call cap rises by 25 day calls and 3 search pages (60 → 88).
+    expect(a.config.max_candidates).toBe(30);
+    expect(a.config.max_feasible_pools).toBe(5);
+    expect(a.config.max_calls_per_check).toBe(88);
     expect(a.config.max_feasible_hours_per_pool).toBe(12);
     expect(a.config.merge_gap_minutes).toBe(2);
     expect(loadMethodConfig().sha256).toBe(a.sha256);

@@ -136,6 +136,132 @@ describe('several pools', () => {
 
 });
 
+describe('stage 0 before the pool cap (builder decision, Dec 10)', () => {
+  const fits = () => flat(3, spots([2000], 4, 2));
+  const never = () => flat(3, {});
+  const empty: Market = { minute: [], hour: [], day: [], startS: DAY0, endS: DAY0 };
+
+  it('runs the day check on every candidate first: 29 ruled out, 1 left → DATED; ruled-out pools make one call each', async () => {
+    const counters = Array.from({ length: 30 }, () => ({ calls: 0 }));
+    const pools = counters.map((k, i) => pool(i === 17 ? fits() : never(), `P${i}`, `T${i}`, k));
+    const r = await run(pools, level(2), levelOnly);
+    expect(r.state).toBe('DATED');
+    expect(r.windows[0]!.pools).toEqual(['P17']);
+    expect(r.trace).toHaveLength(30);
+    for (const [i, k] of counters.entries()) {
+      if (i === 17) continue;
+      expect(k.calls).toBe(1);
+      expect(r.trace[i]).toMatchObject({ pool: `P${i}`, status: 'ruled_out', feasibleDays: [], feasibleHours: [] });
+    }
+  });
+
+  it("more than 5 pools passing stage 0 is CAN'T DATE before any hour call: too_many_tokens, or too_many_pools for one token", async () => {
+    const counter = { calls: 0 };
+    const six = Array.from({ length: 6 }, (_, i) => pool(fits(), `P${i}`, `T${i}`, counter));
+    const r = await run([...six, pool(never(), 'X', 'TX', counter)], level(2), levelOnly);
+    expect(r).toMatchObject({ state: 'CANT_DATE', reason: 'too_many_tokens', windows: [] });
+    expect(counter.calls).toBe(7); // day calls only
+    expect(r.trace.map((t) => t.status)).toEqual(['days_only', 'days_only', 'days_only', 'days_only', 'days_only', 'days_only', 'ruled_out']);
+
+    const oneToken = await run(Array.from({ length: 6 }, (_, i) => pool(fits(), `P${i}`, 'T')), level(2), levelOnly);
+    expect(oneToken).toMatchObject({ state: 'CANT_DATE', reason: 'too_many_pools' });
+  });
+
+  it('the boundary: 5 passing pools are searched, whatever the number ruled out', async () => {
+    const five = Array.from({ length: 5 }, (_, i) => pool(fits(), `P${i}`, 'T'));
+    const rest = Array.from({ length: 25 }, (_, i) => pool(never(), `X${i}`, `TX${i}`));
+    const r = await run([...rest, ...five], level(2), levelOnly);
+    expect(r.state).toBe('DATED');
+    expect(r.windows[0]!.pools).toEqual(['P0', 'P1', 'P2', 'P3', 'P4']);
+  });
+
+  it('a pool without any record counts toward the 5 (it may hide a match) and still blocks DATED', async () => {
+    const four = Array.from({ length: 4 }, (_, i) => pool(fits(), `P${i}`, 'T'));
+    const r5 = await run([...four, pool(empty, 'E', 'TE')], level(2), levelOnly);
+    expect(r5).toMatchObject({ state: 'CANT_DATE', reason: 'incomplete_record' });
+    const r6 = await run([...four, pool(empty, 'E1', 'TE'), pool(empty, 'E2', 'TE')], level(2), levelOnly);
+    expect(r6).toMatchObject({ state: 'CANT_DATE', reason: 'too_many_tokens' });
+    expect(r6.trace.filter((t) => t.status === 'no_data')).toHaveLength(2);
+  });
+
+  it('stage 0 keeps at most 6 day calls in flight', async () => {
+    let inFlight = 0;
+    let peak = 0;
+    const slow = (m: Market): CandleSource => {
+      const inner = marketSource(m);
+      return {
+        async fetch(tf, before, limit) {
+          inFlight++;
+          peak = Math.max(peak, inFlight);
+          await new Promise((r) => setTimeout(r, 2));
+          inFlight--;
+          return inner.fetch(tf, before, limit);
+        },
+      };
+    };
+    const pools = Array.from({ length: 30 }, (_, i) => ({ pool: `P${i}`, token: `T${i}`, source: slow(never()) }));
+    const r = await run(pools, level(2), levelOnly);
+    expect(r).toMatchObject({ state: 'CANT_DATE', reason: 'no_match' });
+    expect(peak).toBe(6);
+  });
+
+  it('an error in stage 0 ends the check only after its batch settles; traces say which pools were never reached', async () => {
+    const after: string[] = [];
+    const failing: CandleSource = { fetch: () => Promise.reject(new CoinGeckoHttpError(500, 'x')) };
+    const late = (name: string, m: Market): CandleSource => {
+      const inner = marketSource(m);
+      return {
+        async fetch(tf, before, limit) {
+          await new Promise((r) => setTimeout(r, 5));
+          after.push(name);
+          return inner.fetch(tf, before, limit);
+        },
+      };
+    };
+    const pools = [
+      { pool: 'F', token: 'TF', source: failing },
+      ...Array.from({ length: 5 }, (_, i) => ({ pool: `B${i}`, token: `TB${i}`, source: late(`B${i}`, fits()) })),
+      ...Array.from({ length: 3 }, (_, i) => ({ pool: `N${i}`, token: `TN${i}`, source: marketSource(fits()) })),
+    ];
+    const r = await run(pools, level(2), levelOnly);
+    expect(r).toMatchObject({ state: 'CANT_DATE', reason: 'data_unavailable' });
+    expect(after).toHaveLength(5); // the rest of the batch finished before the result
+    expect(r.trace.map((t) => t.status)).toEqual(['not_reached', 'days_only', 'days_only', 'days_only', 'days_only', 'days_only', 'not_reached', 'not_reached', 'not_reached']);
+  });
+
+  it('the worst case, 30 candidates with 5 passing stage 0, stays within 88 calls with 6 searches made', async () => {
+    const budget = new CheckBudget(88);
+    for (let i = 0; i < 6; i++) budget.charge(); // address search, 5 ticker pages
+    const charged = (m: Market): CandleSource => {
+      const inner = marketSource(m);
+      return { fetch: (tf, b, l) => (budget.charge(), inner.fetch(tf, b, l)) };
+    };
+    // Five pools each feasible in several separate hours, with a 24 h lag: many hour and minute calls.
+    const busy = () => flat(3, spots([1500, 1700, 1900, 2100, 2300, 2500], 2, 2));
+    const pools = [
+      ...Array.from({ length: 25 }, (_, i) => ({ pool: `X${i}`, token: `TX${i}`, source: charged(never()) })),
+      ...Array.from({ length: 5 }, (_, i) => ({ pool: `P${i}`, token: `T${i}`, source: charged(busy()) })),
+    ];
+    const c: Constraints = { level: [2, 2], changes: { h24: [100, 100] } };
+    const r = await run(pools, c, levelOnly);
+    expect(r.reason).not.toBe('search_budget_exceeded');
+    expect(budget.calls).toBeLessThanOrEqual(88);
+  });
+
+  it('a pool feasible only at doubled tolerances survives stage 0 (the near-miss test needs it)', async () => {
+    const eps: MatchConfig = { ...levelOnly, epsilon_level: 0.01 };
+    const main = flat(3, spots([2000], 3, 2));
+    const near = flat(3, spots([2600], 3, 2.03)); // outside ±1 %, inside ±2 %
+    const r = await run([pool(main, 'A', 'T1'), pool(near, 'B', 'T2')], level(2), eps);
+    expect(r.trace[1]!.status).toBe('searched');
+    expect(r.state).toBe('SEVERAL');
+    expect(r.windows.map((w) => [w.token, w.weakerFit])).toEqual([
+      ['T1', false],
+      ['T2', true],
+    ]);
+  });
+});
+
 describe('call budget', () => {
   function charged(m: Market, budget: CheckBudget): CandleSource {
     const inner = marketSource(m);

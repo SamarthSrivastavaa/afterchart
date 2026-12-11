@@ -74,7 +74,10 @@ const MethodConfigSchema = z.object({
   }),
   w_max_minutes: z.number().int().positive(),
   merge_gap_minutes: z.number().int().nonnegative(),
+  /** Candidates after the symbol, fragment and quote filters that get the day-candle check. */
   max_candidates: z.number().int().positive(),
+  /** Pools still feasible after the day-candle check (stage 0) that are searched further. */
+  max_feasible_pools: z.number().int().positive(),
   max_feasible_hours_per_pool: z.number().int().positive(),
   max_calls_per_check: z.number().int().positive(),
   max_windows: z.number().int().positive(),

@@ -127,7 +127,7 @@ export interface WindowEvidence {
 export interface PoolTrace {
   pool: string;
   token: string;
-  status: 'searched' | 'too_many_hours' | 'no_data';
+  status: 'not_reached' | 'ruled_out' | 'days_only' | 'searched' | 'too_many_hours' | 'no_data';
   searchedFrom: number | null;
   searchedTo: number | null;
   feasibleDays: number[];

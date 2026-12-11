@@ -1,8 +1,12 @@
 /**
- * Candidate pools (B6 "Candidates"). Search by ticker (pages 1–2), keep pools whose base
- * token symbol equals the ticker, filter by any visible address fragment, apply the cap.
- * The engine never silently picks a pool: more than `maxCandidates` remaining pools end the
- * check as CAN'T DATE (docs/decisions/questions.md Q12, Q16).
+ * Candidate pools (B6 "Candidates", changed by Q46). A readable full address is searched first;
+ * otherwise (or when that finds nothing of the ticker, or its page is full) search by ticker,
+ * up to MAX_SEARCH_PAGES pages. Keep pools whose base
+ * token symbol equals the ticker, filter by any visible address fragment, else by the quote
+ * symbol when both OCR passes read it, then apply the cap (30, builder decision Dec 10). The
+ * engine never silently picks a pool: more than `maxCandidates` remaining pools end the check
+ * as CAN'T DATE (docs/decisions/questions.md Q12, Q16, Q46). The day-candle check and the cap
+ * of 5 feasible pools follow in match.ts.
  *
  * The selection is a pure function over parsed search results; CoinGecko calls go through
  * coingecko.ts. Every pool seen is kept as evidence (B8: candidates with rejection reasons).
@@ -12,6 +16,13 @@ import type { CheckBudget, CoinGecko } from './coingecko.ts';
 import { BudgetExceededError, CoinGeckoHttpError, DeadlineExceededError } from './errors.ts';
 
 export const SEARCH_PAGE_SIZE = 20;
+/**
+ * Ticker-search pages fetched at most (builder decision Dec 10, Q46): enough rows to count up to
+ * 30 same-ticker pools of the printed quote with other symbols mixed in. Paging stops early on a
+ * page that is not full, or once more than `maxCandidates` pools remain (the count is then known
+ * to be too many). Five full pages without that answer leave the count unknown: too_many_tokens.
+ */
+export const MAX_SEARCH_PAGES = 5;
 /** A fragment must show at least this many address characters to count as evidence. */
 export const MIN_FRAGMENT_CHARS = 6;
 
@@ -38,20 +49,21 @@ export type CandidateReason =
   | 'no_ticker'
   | 'no_pools_for_ticker'
   | 'address_not_found'
+  | 'no_pools_for_pair'
   | 'too_many_tokens'
   | 'too_many_pools'
   | 'search_budget_exceeded'
   | 'data_timeout'
   | 'data_unavailable';
 
-export type RejectionReason = 'symbol_mismatch' | 'ticker_is_quote' | 'fragment_mismatch';
+export type RejectionReason = 'symbol_mismatch' | 'ticker_is_quote' | 'fragment_mismatch' | 'quote_mismatch';
 
 export type Rejection = SearchPool & { reason: RejectionReason };
 
 export interface CandidateResult {
   status: 'ok' | 'cant_date';
   reason: CandidateReason | null;
-  /** Pools that passed the symbol and fragment filters (evaluated only when status is ok). */
+  /** Pools that passed the symbol, fragment and quote filters (evaluated only when status is ok). */
   candidates: Candidate[];
   rejected: Rejection[];
   /** Search rows that could not be read (ids), kept as evidence. */
@@ -60,7 +72,7 @@ export interface CandidateResult {
   sameTickerTokens: number;
   /** Distinct tokens with this ticker seen only on the quote side. */
   quoteSideTokens: number;
-  /** Both pages were full: more pools may exist beyond page 2. */
+  /** The last page fetched was full and paging stopped at MAX_SEARCH_PAGES: more pools may exist. */
   searchTruncated: boolean;
   /** Fragments ignored as too short to be evidence. */
   ignoredFragments: AddressFragment[];
@@ -160,6 +172,11 @@ export function fragmentMatches(address: string, f: AddressFragment): boolean {
 }
 
 export interface SelectContext {
+  /**
+   * The quote symbol, only when both OCR passes read it and agree (extraction status `read`).
+   * It filters only when no address fragment is used: an address names the pool outright.
+   */
+  quote?: string | null;
   queries?: string[];
   unreadable?: string[];
   searchTruncated?: boolean;
@@ -197,10 +214,20 @@ export function selectCandidates(
       else rejected.push({ ...p, reason: 'fragment_mismatch' });
     }
   }
+  const quote = ctx.quote ? normSymbol(ctx.quote) : '';
+  const byQuote = used.length === 0 && quote !== '' && kept.length > 0;
+  if (byQuote) {
+    const all = kept;
+    kept = [];
+    for (const p of all) {
+      if (normSymbol(p.quoteSymbol) === quote) kept.push(p);
+      else rejected.push({ ...p, reason: 'quote_mismatch' });
+    }
+  }
 
   let reason: CandidateReason | null = null;
   if (sameTicker.length === 0) reason = 'no_pools_for_ticker';
-  else if (kept.length === 0) reason = 'address_not_found';
+  else if (kept.length === 0) reason = byQuote ? 'no_pools_for_pair' : 'address_not_found';
   else if (kept.length > maxCandidates) reason = new Set(kept.map((p) => p.baseToken)).size === 1 ? 'too_many_pools' : 'too_many_tokens';
   else if (ctx.searchTruncated && used.length === 0) reason = 'too_many_tokens'; // more same-ticker pools may exist
 
@@ -220,6 +247,8 @@ export function selectCandidates(
 
 export interface CandidateInput {
   ticker: string | null;
+  /** Quote symbol read by both passes, or null. */
+  quote?: string | null;
   fragments: AddressFragment[];
 }
 
@@ -239,8 +268,11 @@ function failed(reason: CandidateReason, queries: string[]): CandidateResult {
 }
 
 /**
- * Search pages 1–2 by ticker, then select. If nothing matches and a full address is
- * visible, search once more by that address (T10 fallback; the symbol must still match).
+ * Fragment priority (builder decision, Dec 10): a readable full address is searched first
+ * (one call), and its result stands if it finds a pool of the ticker matching the fragments
+ * on a page that is not full. Otherwise search by ticker, page by page (MAX_SEARCH_PAGES), and
+ * select over everything seen. A prefix…suffix fragment cannot be searched; it filters the
+ * ticker pages.
  */
 export async function findCandidates(
   cg: CoinGecko,
@@ -251,31 +283,33 @@ export async function findCandidates(
   const query = input.ticker ? normSymbol(input.ticker) : '';
   if (!query) return failed('no_ticker', []);
   const queries: string[] = [];
+  const quote = input.quote ?? null;
   try {
-    queries.push(query);
-    const p1 = parseSearch(await cg.searchPools(query, 1, budget));
-    let pools = p1.pools;
-    let unreadable = p1.unreadable;
-    let searchTruncated = false;
-    if (p1.rawCount >= SEARCH_PAGE_SIZE) {
-      const p2 = parseSearch(await cg.searchPools(query, 2, budget));
-      pools = [...pools, ...p2.pools];
-      unreadable = [...unreadable, ...p2.unreadable];
-      searchTruncated = p2.rawCount >= SEARCH_PAGE_SIZE;
-    }
-    let res = selectCandidates(pools, query, input.fragments, maxCandidates, { queries, unreadable, searchTruncated });
-
+    let pools: SearchPool[] = [];
+    let unreadable: string[] = [];
     const full = input.fragments.find((f): f is { kind: 'full'; address: string } => f.kind === 'full' && isFullAddress(f.address));
-    if (full && (res.reason === 'no_pools_for_ticker' || res.reason === 'address_not_found')) {
+    if (full) {
       queries.push(full.address);
-      const p3 = parseSearch(await cg.searchPools(full.address, 1, budget));
-      res = selectCandidates([...pools, ...p3.pools], query, input.fragments, maxCandidates, {
-        queries,
-        unreadable: [...unreadable, ...p3.unreadable],
-        searchTruncated,
-      });
+      const byAddress = parseSearch(await cg.searchPools(full.address, 1, budget));
+      pools = byAddress.pools;
+      unreadable = byAddress.unreadable;
+      const res = selectCandidates(pools, query, input.fragments, maxCandidates, { quote, queries, unreadable });
+      const found = res.reason !== 'no_pools_for_ticker' && res.reason !== 'address_not_found';
+      // A full page may leave out pools of the same token: then the ticker pages are merged in.
+      if (found && byAddress.rawCount < SEARCH_PAGE_SIZE) return res;
     }
-    return res;
+    queries.push(query);
+    let searchTruncated = false;
+    for (let page = 1; page <= MAX_SEARCH_PAGES; page++) {
+      const p = parseSearch(await cg.searchPools(query, page, budget));
+      pools = [...pools, ...p.pools];
+      unreadable = [...unreadable, ...p.unreadable];
+      if (p.rawCount < SEARCH_PAGE_SIZE) break;
+      const sofar = selectCandidates(pools, query, input.fragments, maxCandidates, { quote });
+      if (sofar.reason === 'too_many_tokens' || sofar.reason === 'too_many_pools') break; // already too many: more pages cannot help
+      if (page === MAX_SEARCH_PAGES) searchTruncated = true;
+    }
+    return selectCandidates(pools, query, input.fragments, maxCandidates, { quote, queries, unreadable, searchTruncated });
   } catch (e) {
     if (e instanceof BudgetExceededError) return failed('search_budget_exceeded', queries);
     if (e instanceof DeadlineExceededError) return failed('data_timeout', queries);

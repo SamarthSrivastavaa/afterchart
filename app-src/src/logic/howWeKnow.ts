@@ -4,7 +4,7 @@
  * appears, rejected ones with their reason; then the calls and the method version.
  * Pure: HowWeKnow.tsx renders these lists.
  */
-import type { Bundle, CheckResult, EvidenceRow, Extraction, NumberField } from '../api/types';
+import type { Bundle, CheckResult, EvidenceRow, Extraction, NumberField, PoolTrace } from '../api/types';
 import { dateTimeText, dayDateText, plainDecimal, shortAddress, usd, type OffsetMinutes } from './format';
 import { rejectionText } from './reasons';
 
@@ -113,7 +113,14 @@ function fingerprintSections(b: Bundle, offset: OffsetMinutes): Section[] {
 
 function searchSection(b: Bundle, offset: OffsetMinutes): Section | null {
   if (!b.search.length) return null;
-  const STATUS_TEXT: Record<string, string> = { searched: 'searched', too_many_hours: 'too many matching hours to narrow down', no_data: 'no record for the period' };
+  const STATUS_TEXT: Record<PoolTrace['status'], string> = {
+    searched: 'searched',
+    ruled_out: 'no day fits these numbers',
+    days_only: 'days fit; not searched further',
+    not_reached: 'not reached',
+    too_many_hours: 'too many matching hours to narrow down',
+    no_data: 'no record for the period',
+  };
   return {
     title: 'Where it looked',
     intro: 'Day by day, then hour by hour, then minute by minute, keeping only the periods where every number can fit.',

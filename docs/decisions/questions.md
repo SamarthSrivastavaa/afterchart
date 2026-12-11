@@ -451,3 +451,24 @@ Cloud Vision was replaced by tesseract.js (decisions log, Dec 10). After the rev
 - **Trace statuses:** `not_reached` (the check ended before the pool's day candles arrived), `ruled_out`, `days_only` (passed stage 0, but not searched further), `searched`, `too_many_hours`, `no_data`.
 - **Builder (Dec 11):** approved; the reading of ">5 feasible" is correct.
 - **Evidence that stage 0 is safe (`test/stage0.dev.test.ts`):** the true pool's day candles were recorded (`scripts/record-stage0.ts`, through coingecko.ts) for the 17 in-scope dev captures with OCR fixtures. In 15 of them, the constraints parsed from the recorded OCR (2–5 numbers) keep T*'s day feasible, at doubled and also at configured tolerances. The other two never reach the check: S1-20's pool returns no day candles (kept as `no_data`), and S1-26's source is not detected. This is in-sample and the pools are young (1–4 days of history), so stage 0 has little to discriminate on here. Its value against look-alike tokens is not measured on dev.
+
+## Q47 (T11) Searching days after a pool's last trade: coverage against an edge-case risk (PROPOSED, awaiting the builder)
+
+**Today (committed behaviour):** stage 0 searches only days with a day candle. Days after a pool's last indexed trade are not searched.
+
+**Residual risk.** The true moment can fall after the last *indexed* trade in two ways:
+- **(a) Just after 00:00 UTC.** The screenshot was taken in the first minutes after 00:00 UTC, before the day's first trade was indexed.
+- **(b) A frozen pool.** The pool had no trades at all, so every printed change is 0.00 %.
+
+In (a), the printed m5 or h1 change implies trades just before T\*, which were on the previous day. In (b), the frozen price already shows in the last day with data. Either way the true day is not searched, so the answer is `no_match`, or a window on an earlier day that fits all the numbers. That window would be a wrong DATED. Both cases are narrow, and neither appears in the dev set.
+
+**Options:**
+1. **Keep today's behaviour** and document (a) and (b) as known limits.
+2. **Search those days as unknown, for every pool.** Sound, but any quiet decoy pool of the same ticker then blocks every check (SEVERAL or `incomplete_record`). Measured on the design, not on dev: it would remove most DATED results for common tickers.
+3. **Search them as unknown only for the pool a DATED answer would name,** after the match:
+   - If that pool's own tail could hold the moment, downgrade to SEVERAL.
+   - Decoys are judged on their record.
+   - This closes (a) for the named pool at little coverage cost. It adds one rule to `match.ts` before the freeze.
+4. **Refuse when every printed change is 0.00 %** (`too_few_constraints`, because 0 % changes carry little information). This closes (b).
+
+**Recommendation:** 3 + 4. Not built; awaiting the builder.

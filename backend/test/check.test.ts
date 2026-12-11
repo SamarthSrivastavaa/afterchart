@@ -10,7 +10,7 @@ import { OcrUnavailableError, unavailableCropper, type Cropper, type OcrResult, 
 import { createApp, imageKind } from '../src/server.ts';
 import { ABSENT_NUMBER, ABSENT_TEXT, type Extraction, type NumberField, type SourceParser } from '../src/sources/types.ts';
 import { fakeFetch, manualClock, memDb, type FakeReply } from './helpers.ts';
-import { cgRoute, DAY0, market, SPIKE } from './market.ts';
+import { cgRoute, DAY0, market, quietMarket, SPIKE } from './market.ts';
 
 const KEY = 'cg-secret-7f3a9c';
 const NOW_MS = Date.UTC(2026, 11, 8, 0, 0, 0);
@@ -55,6 +55,8 @@ interface SetupOpts {
   vision?: Vision | null;
   cropper?: Cropper;
   spikes?: number[];
+  /** Days of synthetic market from DAY0 (default 3: up to the clock's start). */
+  days?: number;
   /** Route override: return a reply to replace the default for that URL. */
   route?: (u: URL) => FakeReply | undefined;
   remaining?: () => number;
@@ -65,7 +67,7 @@ interface SetupOpts {
 function setup(o: SetupOpts = {}) {
   const clock = manualClock(NOW_MS);
   const db = memDb();
-  const base = cgRoute(market(o.spikes ?? [SPIKE]));
+  const base = cgRoute(market(o.spikes ?? [SPIKE], o.days));
   const ff = fakeFetch((u) => {
     if (o.remaining && u.pathname.endsWith('/key')) return { status: 200, body: { plan: 'Analyst', current_remaining_monthly_calls: o.remaining() } };
     return o.route?.(u) ?? base(u);
@@ -254,7 +256,8 @@ describe("CAN'T DATE and data failures (Q19)", () => {
 
   it('a transient data failure is not cached and runs again next time', async () => {
     let fail = true;
-    const { app } = setup({ parser: spikeParser(), route: (u) => (fail && u.pathname.endsWith('/ohlcv/day') ? { status: 500 } : undefined) });
+    // A market running past the clock, so the retries' clock advance leaves no minute without a record.
+    const { app } = setup({ parser: spikeParser(), days: 4, route: (u) => (fail && u.pathname.endsWith('/ohlcv/day') ? { status: 500 } : undefined) });
     expect(await json(await upload(app))).toMatchObject({ state: 'CANT_DATE', reason: 'data_unavailable', cached: false });
     fail = false;
     expect(await json(await upload(app))).toMatchObject({ state: 'DATED', cached: false });
@@ -732,5 +735,28 @@ describe('pipeline stages (onStage), in the real order', () => {
     const flat = await stages(testParser({ price: '$9.000', m5: '+100.0%', h1: '+100.0%' }));
     expect((flat.outcome as { state: string }).state).toBe('CANT_DATE');
     expect(flat.seen).toEqual(['reading', 'finding_pool', 'matching']); // no AFTER without DATED
+  });
+});
+
+describe('quiet minutes after the last trade (CoinGecko anchors series at the last trade; Dec 11 regression)', () => {
+  const anchoredSetup = (resumeAt: number | null) => {
+    const route = cgRoute(quietMarket(resumeAt), 'TOK', true);
+    return setup({ parser: spikeParser(), route: (u) => route(u) });
+  };
+
+  it('a capture inside a quiet stretch is DATED when the pool traded again later (was incomplete_record)', async () => {
+    const { app } = anchoredSetup(SPIKE + 100);
+    const r = await json(await upload(app));
+    expect(r).toMatchObject({ state: 'DATED', reason: null });
+    expect(r.windows[0]).toMatchObject({ start: new Date((DAY0 + SPIKE * 60) * 1000).toISOString(), incomplete: false });
+  });
+
+  it('with no later trade (stopped, or indexing stalled) the quiet minutes stay unknown: never DATED, never no_match', async () => {
+    const { app } = anchoredSetup(null);
+    const r = await json(await upload(app));
+    // The hours after the spike on Dec 6 have no record (no trade indexed after it): more unknown
+    // hours than the cap, so CAN'T DATE incomplete_record. Never a stale-price DATED, never
+    // no_match (the record does not contradict the screenshot; it is missing).
+    expect(r).toMatchObject({ state: 'CANT_DATE', reason: 'incomplete_record' });
   });
 });

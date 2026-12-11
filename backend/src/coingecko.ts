@@ -142,6 +142,8 @@ export interface Candle {
   l: number;
   c: number;
   v: number;
+  /** Added by the client: a quiet unit after the last trade of a response, known quiet because the pool traded later. */
+  filled?: true;
 }
 
 export interface OhlcvResult {
@@ -174,6 +176,9 @@ const KeySchema = z.looseObject({
 });
 
 export type KeyInfo = z.infer<typeof KeySchema>;
+
+/** Without a check budget (scripts), a latest-trade lookup is reused this long. */
+const LATEST_MEMO_MS = 60_000;
 
 export function periodSeconds(timeframe: Timeframe, aggregate: number): number {
   const base = timeframe === 'day' ? 86_400 : timeframe === 'hour' ? 3_600 : 60;
@@ -340,12 +345,80 @@ export function createCoinGecko(deps: CoinGeckoDeps) {
     }
   }
 
+
+  /**
+   * The pool's latest traded unit for one series (timeframe, aggregate, token): the newest
+   * candle of a call without before_timestamp, which the API anchors at the last trade. One
+   * call per series and check (memoised per budget, so each check's call log holds the lookup
+   * it relied on; without a budget, for LATEST_MEMO_MS). Null when the pool has no candle.
+   */
+  type Latest = { t: number | null; fetchedAtMs: number } | null;
+  const latestMemo = new WeakMap<object, Map<string, { atMs: number; value: Promise<Latest> }>>();
+  const NO_BUDGET = {};
+  /**
+   * Null when the lookup failed (HTTP error or malformed body): then nothing is filled, which is
+   * the safe answer. Budget and deadline errors still end the check.
+   */
+  async function latestTraded(network: string, pool: string, timeframe: Timeframe, aggregate: number, token: string, budget: CheckBudget | null): Promise<Latest> {
+    const owner = budget ?? NO_BUDGET;
+    const memo = latestMemo.get(owner) ?? new Map<string, { atMs: number; value: Promise<Latest> }>();
+    latestMemo.set(owner, memo);
+    const key = `${network}/${pool}/${timeframe}/${aggregate}/${token}`;
+    const hit = memo.get(key);
+    if (hit && (budget || now() - hit.atMs <= LATEST_MEMO_MS)) return hit.value;
+    if (hit) memo.delete(key); // expired (no budget): drop it so the map does not grow
+    const path = `onchain/networks/${seg(network)}/pools/${seg(pool)}/ohlcv/${timeframe}`;
+    const params = { aggregate: String(aggregate), limit: '1', currency: 'usd', include_empty_intervals: 'true', token };
+    // Only a valid body may be cached, so a malformed answer is not reused by the next try.
+    const valid = (body: string) => {
+      try {
+        return OhlcvSchema.safeParse(JSON.parse(body)).success;
+      } catch {
+        return false;
+      }
+    };
+    const value: Promise<Latest> = get(path, params, budget, 'live', valid).then(
+      (res) => {
+        try {
+          const list = OhlcvSchema.parse(parseJson(res, path)).data.attributes.ohlcv_list;
+          return { t: list.length === 0 ? null : Math.max(...list.map((r) => r[0])), fetchedAtMs: res.fetchedAtMs };
+        } catch (e) {
+          if (e instanceof CoinGeckoHttpError || e instanceof z.ZodError || e instanceof SyntaxError) return null;
+          throw e;
+        }
+      },
+      (e: unknown) => {
+        if (e instanceof CoinGeckoHttpError) return null;
+        throw e;
+      },
+    );
+    const entry = { atMs: now(), value };
+    memo.set(key, entry);
+    // A failed lookup is not remembered: the next call may try again.
+    const forget = () => {
+      if (memo.get(key) === entry) memo.delete(key);
+    };
+    value.then((v) => (v === null ? forget() : undefined), forget);
+    return value;
+  }
+
   return {
     get,
 
     /**
      * Pool OHLCV in USD. Always sends include_empty_intervals=true and token (CLAUDE.md
      * gotchas). Candles are returned oldest first.
+     *
+     * Quiet units after the last trade (Dec 11 probe, docs/decisions/2026-12-11.md): the API
+     * anchors the series at the last traded unit <= before_timestamp. Quiet units *between*
+     * trades come back as o=h=l=c=previous close with v=0, but quiet units *after* the last trade
+     * are left out. Those units are known to be quiet only when the pool traded again after
+     * before_timestamp: they are then between two trades, and are added by the API's own rule
+     * (flat at the last close, v=0, `filled: true`). Whether it traded again is read from one
+     * "latest traded unit" call per series and check (latestTraded). Otherwise (the pool stopped
+     * trading, or indexing stalled) they stay missing: unknown, never a stale price. Callers pass
+     * before_timestamp = a unit start + period − 1, so the requested unit is the one containing
+     * it. The newest `limit` units are kept. The raw response (and its call-log hash) is unchanged.
      */
     async ohlcv(
       network: string,
@@ -377,13 +450,53 @@ export function createCoinGecko(deps: CoinGeckoDeps) {
           return false;
         }
       };
-      const res = await get(path, params, budget, closed ? 'permanent' : 'live', storable);
-      const parsed = OhlcvSchema.parse(parseJson(res, path));
-      const candles = parsed.data.attributes.ohlcv_list
-        .map(([t, o, h, l, c, v]) => ({ t, o, h, l, c, v }))
-        .sort((a, b) => a.t - b.t);
+      /**
+       * `snapshotFromMs`: a time the server's snapshot is known to be no older than. For a fresh
+       * read that is when the request was sent; a cache hit's send time is unknown (-Infinity).
+       */
+      const read = (r: RawResponse, sentAtMs: number) => {
+        const p = OhlcvSchema.parse(parseJson(r, path));
+        const list = p.data.attributes.ohlcv_list.map(([t, o, h, l, c, v]): Candle => ({ t, o, h, l, c, v })).sort((a, b) => a.t - b.t);
+        return { parsed: p, candles: list, fetchedAtMs: r.fetchedAtMs, snapshotFromMs: r.fetchedAtMs >= sentAtMs ? sentAtMs : Number.NEGATIVE_INFINITY };
+      };
+      const sentAtMs = now();
+      let series = read(await get(path, params, budget, closed ? 'permanent' : 'live', storable), sentAtMs);
+      const period = periodSeconds(timeframe, aggregate);
+      const limit = opts.limit ?? 1000;
+      const before = opts.beforeTimestamp;
+      const missingAfterLast = () => {
+        const last = series.candles[series.candles.length - 1];
+        return last && before !== undefined ? Math.floor((before - last.t) / period) : 0;
+      };
+      if (before !== undefined && missingAfterLast() >= 1) {
+        const latest = await latestTraded(network, pool, timeframe, aggregate, opts.token, budget);
+        if (latest !== null && latest.t !== null && latest.t > before) {
+          // The series proves "no trade after its last candle up to before" only if the server's
+          // snapshot was taken once the trade after `before` was indexed (indexing is in time
+          // order): requested after the lookup completed, or long after `before` (the lag
+          // permanent caching already assumes). Otherwise read it once more, past the cache; if
+          // that read fails, fill nothing (reviews, Dec 11).
+          let trusted = series.snapshotFromMs >= latest.fetchedAtMs || series.fetchedAtMs / 1000 >= before + CLOSED_CANDLE_AGE_S;
+          if (!trusted) {
+            try {
+              const again = now();
+              series = read(await get(path, params, budget, 'none'), again);
+              trusted = true;
+            } catch (e) {
+              if (!(e instanceof CoinGeckoHttpError || e instanceof z.ZodError || e instanceof SyntaxError)) throw e;
+            }
+          }
+          const kMax = trusted ? missingAfterLast() : 0;
+          const last = series.candles[series.candles.length - 1]!;
+          // Only the newest `limit` units are kept, so fill no more than that.
+          for (let k = Math.max(1, kMax - limit + 1); k <= kMax; k++) {
+            series.candles.push({ t: last.t + k * period, o: last.c, h: last.c, l: last.c, c: last.c, v: 0, filled: true });
+          }
+        }
+      }
+      const { parsed, candles } = series;
       return {
-        candles,
+        candles: candles.length > limit ? candles.slice(candles.length - limit) : candles,
         baseAddress: parsed.meta?.base?.address ?? null,
         quoteAddress: parsed.meta?.quote?.address ?? null,
       };

@@ -119,6 +119,7 @@ function searchSection(b: Bundle, offset: OffsetMinutes): Section | null {
     days_only: 'days fit; not searched further',
     not_reached: 'not reached',
     too_many_hours: 'too many matching hours to narrow down',
+    incomplete: 'too many hours without a record to narrow down',
     no_data: 'no record for the period',
   };
   return {

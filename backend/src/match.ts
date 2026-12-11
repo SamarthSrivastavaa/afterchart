@@ -95,8 +95,10 @@ export interface PoolTrace {
    * `ruled_out`: no day passed stage 0, even at doubled tolerances; nothing finer was fetched.
    * `days_only`: passed stage 0, but the check ended (pool cap, another pool's limit, an error) before its hours.
    * `searched`: hours, and minutes where feasible, were searched.
+   * `incomplete`: too many feasible hours, but only because hours without a record count as
+   *   possible (the known feasible hours are within max_feasible_hours_per_pool).
    */
-  status: 'not_reached' | 'ruled_out' | 'days_only' | 'searched' | 'too_many_hours' | 'no_data';
+  status: 'not_reached' | 'ruled_out' | 'days_only' | 'searched' | 'too_many_hours' | 'incomplete' | 'no_data';
   /** First and last day searched (UTC day starts). DATED means "within this range". */
   searchedFrom: number | null;
   searchedTo: number | null;
@@ -416,6 +418,8 @@ interface PoolState {
   daysDoubled: number[];
   hoursNormal: number[];
   hoursDoubled: number[];
+  /** Feasible hours that have a candle (hoursNormal minus unknown hours). */
+  knownHoursNormal: number;
 }
 
 const PERIOD: Record<Timeframe, number> = { day: DAY, hour: HOUR, minute: MINUTE };
@@ -472,6 +476,7 @@ function newPoolState(input: PoolInput): PoolState {
     daysDoubled: [],
     hoursNormal: [],
     hoursDoubled: [],
+    knownHoursNormal: 0,
   };
 }
 
@@ -501,7 +506,10 @@ async function stageZero(st: PoolState, normal: Widened, doubled: Widened): Prom
   st.trace.searchedFrom = allDays[0]!;
   st.trace.searchedTo = allDays[allDays.length - 1]!;
   ({ normal: st.daysNormal, doubled: st.daysDoubled } = feasibleDays(st.candles.day, normal, doubled));
-  st.trace.feasibleDays = st.daysNormal;
+  st.trace.feasibleDays = [...st.daysNormal];
+  // Days after the last day candle are not searched (no trade indexed since). Searching them as
+  // unknown would let any quiet decoy pool of the ticker block every check; the trade-off is open
+  // as Q47 (docs/decisions/questions.md).
   st.trace.status = st.daysDoubled.length === 0 ? 'ruled_out' : 'days_only';
 }
 
@@ -512,7 +520,9 @@ async function stageZero(st: PoolState, normal: Widened, doubled: Widened): Prom
 async function stageOne(st: PoolState, normal: Widened, doubled: Widened, nowS: number): Promise<void> {
   const hourUnitsDoubled = children(st.daysDoubled, DAY, HOUR);
   await load(st, 'hour', withLags(hourUnitsDoubled, HOUR, doubled), nowS);
-  st.hoursNormal = evaluate(st.candles.hour, HOUR, children(st.daysNormal, DAY, HOUR), normal, st.createdAt, nowS).map((v) => v.t);
+  const verdicts = evaluate(st.candles.hour, HOUR, children(st.daysNormal, DAY, HOUR), normal, st.createdAt, nowS);
+  st.hoursNormal = verdicts.map((v) => v.t);
+  st.knownHoursNormal = verdicts.filter((v) => !v.unknown).length;
   st.hoursDoubled = evaluate(st.candles.hour, HOUR, hourUnitsDoubled, doubled, st.createdAt, nowS).map((v) => v.t);
   st.trace.feasibleHours = st.hoursNormal;
   st.trace.nearMissHours = st.hoursDoubled;
@@ -547,8 +557,8 @@ export async function matchPools(pools: PoolInput[], c: Constraints, cfg: MatchC
   const traces = () => states.map((s) => s.trace);
   try {
     // Stage 0 on every candidate before the cap applies (builder decision, Dec 10): only pools
-    // with a day feasible at doubled tolerances, or with no record at all (which may hide a
-    // match), count toward max_feasible_pools.
+    // with a day feasible at doubled tolerances, or with no record
+    // at all (which may hide a match), count toward max_feasible_pools.
     for (const p of pools) states.push(newPoolState(p));
     for (let i = 0; i < states.length; i += STAGE0_CONCURRENCY) {
       // Settle the whole batch before reacting to a failure, so no call is still running (and
@@ -564,9 +574,13 @@ export async function matchPools(pools: PoolInput[], c: Constraints, cfg: MatchC
     for (const st of live) {
       if (st.trace.status !== 'days_only') continue;
       await stageOne(st, normal, doubled, nowS);
-      if (st.hoursNormal.length > cfg.max_feasible_hours_per_pool) {
+      if (st.knownHoursNormal > cfg.max_feasible_hours_per_pool) {
         st.trace.status = 'too_many_hours';
         return cantDate('too_many_hours', traces());
+      }
+      if (st.hoursNormal.length > cfg.max_feasible_hours_per_pool) {
+        st.trace.status = 'incomplete';
+        return cantDate('incomplete_record', traces());
       }
       st.trace.minuteWindows = await minuteWindows(st, st.hoursNormal, normal, gap, false, nowS);
     }

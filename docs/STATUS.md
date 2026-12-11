@@ -19,9 +19,9 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T09 | done | `344c4e7`, `f9e4cde`, Q43; Q44 (ticker past the copy icon) | DexScreener registered in `SPECS` (Dec 10): 26 recorded dev fixtures with hand labels pass with **0 wrong** (24 detected, 105 of 156 numbers read, ticker where the pair line shows). `gmgn.ts` kept, unregistered |
 | T10 | done-with-placeholder | `f82d393`; Q46 candidate narrowing (Dec 11) | Quote filter, address first, up to 5 search pages, 30 candidates → stage 0 → cap of 5 feasible pools; 88 calls per check. Acceptance on dev captures with a visible fragment still open (no dev capture shows one) |
 | T11 | done | `929f902` | — |
-| T12 | done-with-placeholder | `a508043`, `76e7f62` | A dev run on real captures ("at least one correct DATED") needs T09 and captures |
+| T12 | done-with-placeholder | `a508043`, `76e7f62` | Dev run Dec 11: 0 of 17 confidently wrong, 0 DATED (14 `no_ticker`: pair line off screen in the S1 captures). "At least one correct DATED" needs captures in the PROTOCOL v1 view |
 | T13 | blocked-on-me | — | 20 dev captures, before Dec 10 22:00 IST (the dev cutoff, Q36) |
-| T14 | done-with-placeholder | `772ec92` (calibration tool) | Tool done (`scripts/calibrate/run.ts`); the calibration table needs a fresh dev run on real captures (T03, T04, T09 specs, T07 or a local backend) |
+| T14 | done | `772ec92` (tool); Dec 11 calibration | Run `2026-12-11T08-02-12-873Z`: τ6h 2.0 → 3.1 pp (S1-01), other values at the B6 defaults; n = 2–13 per field (provisional). Found and fixed the quiet-unit gap in CoinGecko series (docs/method.md); Q47 open |
 | T15 | blocked-on-me | — | Needs T03 to find a second source |
 | T16 | blocked-on-me | `1d9702f` (dry-run tooling) | Tooling done (`--first 20 --dryrun`); the dry run (Dec 11 morning, Q36) needs dev captures, source specs, the T14 calibration and an empty-database backend (ACTIONS item 9) |
 | T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 |

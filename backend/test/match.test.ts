@@ -248,6 +248,23 @@ describe('stage 0 before the pool cap (builder decision, Dec 10)', () => {
     expect(budget.calls).toBeLessThanOrEqual(88);
   });
 
+  describe('days after the last day candle are not searched (Q47 open; review, Dec 11)', () => {
+    const D = 86_400;
+    it('a decoy pool of another token, quiet since yesterday, does not block the matching pool', async () => {
+      const decoy = pool(flat(2, {}), 'DECOY', 'T2'); // last traded on day 1; the check runs on day 2
+      const match = pool(flat(3, spots([2000], 4, 2)), 'P', 'T');
+      const r = await matchPools([decoy, match], level(2), levelOnly, DAY0 + 2 * D + 12 * 3600);
+      expect(r.state).toBe('DATED');
+      expect(r.windows[0]!.pools).toEqual(['P']);
+      expect(r.trace[0]!.status).toBe('ruled_out');
+    });
+
+    it('a long-retired pool is ruled out on its record and does not count toward the cap', async () => {
+      const dead = await matchPools([pool(flat(2, {}), 'OLD', 'T')], level(2), levelOnly, DAY0 + 10 * D);
+      expect(dead.trace[0]).toMatchObject({ status: 'ruled_out' });
+    });
+  });
+
   it('a pool feasible only at doubled tolerances survives stage 0 (the near-miss test needs it)', async () => {
     const eps: MatchConfig = { ...levelOnly, epsilon_level: 0.01 };
     const main = flat(3, spots([2000], 3, 2));
@@ -385,7 +402,7 @@ describe('unitFeasible relaxation', () => {
   });
 
   it('widens the level by ε relatively and changes by τ in percentage points', () => {
-    const w = widen({ level: [100, 110], changes: { h6: [10, 12] } }, { ...base, epsilon_level: 0.01 });
+    const w = widen({ level: [100, 110], changes: { h6: [10, 12] } }, { ...base, epsilon_level: 0.01, tau_pp: { ...base.tau_pp, h6: 2 } });
     expect(w.level).toEqual([99, 111.1]);
     expect(w.returns[0]!.range[0]).toBeCloseTo(0.08);
     expect(w.returns[0]!.range[1]).toBeCloseTo(0.14);

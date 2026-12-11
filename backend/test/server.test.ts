@@ -112,7 +112,8 @@ describe('config', () => {
   it('loads method.json with the B6 defaults and a stable hash', () => {
     const a = loadMethodConfig();
     expect(a.config.epsilon_level).toBe(0.01);
-    expect(a.config.tau_pp).toEqual({ m5: 1.0, h1: 1.5, h6: 2.0, h24: 2.0 });
+    // T14 (Dec 11): τ6h calibrated on dev to 3.1 pp (S1-01 residual 2.47 pp × 1.25); the others stay at the B6 default.
+    expect(a.config.tau_pp).toEqual({ m5: 1.0, h1: 1.5, h6: 3.1, h24: 2.0 });
     expect(a.config.w_max_minutes).toBe(120);
     // Builder decision, Dec 10: 30 candidates get the day check, 5 feasible pools go further;
     // the call cap rises by 25 day calls and 3 search pages (60 → 88).

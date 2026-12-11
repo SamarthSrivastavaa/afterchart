@@ -72,6 +72,7 @@ The dev/test split is now (builder's decision, Dec 10; Q36): **dev = fresh captu
 ## 8. CLAUDE.md edits only you can make (CLAUDE.md is read-only on disk)
 
 - Apply all three edits in `docs/decisions/claude-md-update.md`: the Commands block, the load-test line, and the Rules freeze line (`ocr.ts`, `png.ts`, the `sharp` version).
+- New (Dec 11): add `backend/src/coingecko.ts` to the freeze line too, or at least its `ohlcv` quiet-unit rule. That rule changes answers (docs/method.md, "Quiet units after the last trade"), but `coingecko.ts` is not in CLAUDE.md's freeze list, so after `method-v1.0.0` it could change without the method version moving.
 
 ## 9. Dev run, calibration and dry run (T12 → T14 → T16; dry run Dec 11 morning; after items 2, 3 and 7 and the source specs I write from them)
 

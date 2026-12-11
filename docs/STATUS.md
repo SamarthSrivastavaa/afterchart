@@ -24,7 +24,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T14 | done | `772ec92` (tool); Dec 11 calibration | Run `2026-12-11T08-02-12-873Z`: τ6h 2.0 → 3.1 pp (S1-01), other values at the B6 defaults; n = 2–13 per field (provisional). Found and fixed the quiet-unit gap in CoinGecko series (docs/method.md); Q47 open |
 | T15 | blocked-on-me | — | Needs T03 to find a second source |
 | T16 | done (gates proposed) | `1d9702f` (tooling); Dec 11 dry run | `benchmark/results/dryrun-2026-12-11.md`: 0 of 17 confidently wrong, 0 DATED (14 `no_ticker`). G1 part 2 and G2 are PROPOSED — awaiting the builder (decisions Dec 11: G1 part 2 is vacuous here; G2's 0 % reflects the capture framing) |
-| T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 |
+| T17 | blocked-on-me | — | Gate G1 part 2 and G2 decisions need T16 Input ready Dec 12: matching-only diagnostic (`benchmark/results/diagnostic-matching-2026-12-11.md`): 0 confidently wrong; T* among the windows in 13 of 13. |
 | T18 | done | `125e983`, `1be6c87` | — |
 | T19 | done | `d65534a`, `4e7cd97`, `f9621c9` (pipeline integration test) | — |
 | T20 | done-with-placeholder | `3131be4` (`799d6c8` fixed a test it left failing) | Median and p95 latency on dev captures; verify the client-IP hop count on Render |
@@ -55,7 +55,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T45 | blocked-on-me | — | Device performance |
 | T46 | blocked-on-me | — | Video capture |
 | T47 | blocked-on-me | — | Video edit and upload |
-| T48 | blocked-on-me | `e5109d0` (drafts in `README.md`, `docs/store/README.md`) | Real values, icon, screenshots from the Seeker |
+| T48 | blocked-on-me | `e5109d0` (drafts in `README.md`, `docs/store/README.md`) | Real values, icon, screenshots from the Seeker Dec 12: README sections filled with what is built and measured; measured-later values bracketed. |
 | T49 | blocked-on-me | — | Final verification |
 | T50 | blocked-on-me | — | Submission |
 | T51 | blocked-on-me | — | Buffer and monitoring |

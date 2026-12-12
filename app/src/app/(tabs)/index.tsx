@@ -15,12 +15,11 @@ import { useCallback, useEffect, useState } from 'react'
 import { AppState, Image, Linking, Pressable, View, type ImageSourcePropType } from 'react-native'
 import Svg, { Path, Rect } from 'react-native-svg'
 import type { CheckResult } from '../../api/types'
-import { signedChange } from '../../logic/change'
 import { verdict } from '../../logic/verdict'
 import { SAMPLES } from '../../samples'
 import { useSharedCheck } from '../../state/CheckContext'
 import { prefs } from '../../state/prefs'
-import { recentResults } from '../../state/results'
+import { useCases } from '../../state/caseFiles'
 import { useStartCheck } from '../../state/startCheck'
 import { color, hairline, radius, space, stateColor } from '../../theme/tokens'
 import { ActionButton } from '../../ui/ActionButton'
@@ -32,74 +31,8 @@ import { Mark } from '../../ui/Mark'
 import { Screen } from '../../ui/Screen'
 import { Sparkline } from '../../ui/Sparkline'
 import { StateBadge } from '../../ui/StateBadge'
+import { afterPoints, ChangeText, ResultRow, spokenRow } from '../../ui/ResultRow'
 import { phoneOffsetMinutes } from '../../ui/time'
-
-/** The series from the window onwards: the part the AFTER describes. */
-const afterPoints = (r: CheckResult) => {
-  const c = r.bundle.chart
-  return c ? c.points.filter(([t]) => t >= c.window.start) : null
-}
-
-function ChangeText({ r }: { r: CheckResult }) {
-  const since = r.bundle.after?.changeSince ?? null
-  if (since === null) return null
-  const c = signedChange(since)
-  return (
-    <AppText
-      variant="bodyStrong"
-      figures
-      tone={c.tone === 'rise' ? 'rise' : c.tone === 'fall' ? 'fall' : 'textSecondary'}
-      accessibilityLabel={`${c.spoken} since then`}
-    >
-      {`${c.arrow ? `${c.arrow} ` : ''}${c.text}`}
-    </AppText>
-  )
-}
-
-const spokenRow = (r: CheckResult, now: number, label: string | null) => {
-  const v = verdict(r, phoneOffsetMinutes, now)
-  const since = r.bundle.after?.changeSince ?? null
-  return [
-    label,
-    v.badge,
-    v.kicker ? `${v.kicker} ${v.title}` : v.title,
-    since !== null ? `${signedChange(since).spoken} since then` : null,
-  ]
-    .filter(Boolean)
-    .join('. ')
-}
-
-/** A check from this session: state, the verdict line, the AFTER line and the change since THEN. */
-function ResultRow({ r, onPress, now }: { r: CheckResult; onPress: () => void; now: number }) {
-  const v = verdict(r, phoneOffsetMinutes, now)
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={spokenRow(r, now, null)}
-      style={({ pressed }) => ({
-        gap: space.sm,
-        padding: space.xl,
-        borderRadius: radius.card,
-        backgroundColor: pressed ? color.surface2 : color.surface1,
-        borderWidth: hairline,
-        borderColor: color.hairline,
-      })}
-    >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-        <StateBadge state={r.state} />
-        <View style={{ flex: 1 }} />
-        <ChangeText r={r} />
-      </View>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-        <AppText variant="bodyStrong" figures style={{ flex: 1 }}>
-          {v.title}
-        </AppText>
-        <Sparkline points={afterPoints(r)} tone={stateColor[r.state]} />
-      </View>
-    </Pressable>
-  )
-}
 
 /** A saved sample: its screenshot, state, verdict, label and the AFTER line. */
 function SampleCard({
@@ -259,7 +192,7 @@ function EmptyStack() {
 export default function Home() {
   const { state, run, reset, runKey, notice, setNotice } = useSharedCheck()
   const busy = state.phase !== 'idle'
-  const recent = recentResults()
+  const recent = useCases().slice(0, 3)
   const [now, setNow] = useState(() => Date.now())
   useFocusEffect(useCallback(() => setNow(Date.now()), []))
   const finished = useCallback(
@@ -357,9 +290,23 @@ export default function Home() {
         </>
       ) : null}
 
-      <AppText variant="label" tone="textSecondary" accessibilityRole="header" style={{ marginTop: space.lg }}>
-        Recent checks
-      </AppText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space.lg }}>
+        <AppText variant="label" tone="textSecondary" accessibilityRole="header" style={{ flex: 1 }}>
+          Recent checks
+        </AppText>
+        {recent.length ? (
+          <Pressable
+            onPress={() => router.navigate('/cases')}
+            accessibilityRole="button"
+            accessibilityLabel="See all case files"
+            style={{ minHeight: 44, justifyContent: 'center', paddingLeft: space.md }}
+          >
+            <AppText variant="caption" tone="accent">
+              See all
+            </AppText>
+          </Pressable>
+        ) : null}
+      </View>
       {recent.length ? (
         recent.map((r) => (
           <ResultRow

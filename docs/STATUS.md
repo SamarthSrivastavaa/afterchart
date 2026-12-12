@@ -87,8 +87,8 @@ Order follows the brief. Structural screens before the Dec 13 18:00 IST freeze; 
 | How we know (case file) | done, self-reviewed; subagent review waits for the agent limit (resets Dec 15 14:30 IST) | `9a0da8d` |
 | Share card | done, self-reviewed; subagent review waits for the agent limit | `94a4d81` |
 | Receipt | done except the QR (needs a dependency answer); self-reviewed | `700f506` |
-| Onboarding | done, self-reviewed ("Try a sample" needs saved samples, PLACEHOLDER(T25)) | this commit |
-| Case files | placeholder tab | — |
+| Onboarding | done, self-reviewed ("Try a sample" needs saved samples, PLACEHOLDER(T25)) | `a23d95f` |
+| Case files | done (on-device, results only), self-reviewed | this commit |
 | Method | placeholder tab ("Benchmark publishes Dec 13") | — |
 | Settings | placeholder tab (replay intro) | — |
 | States (lit illustrations) | not started | — |

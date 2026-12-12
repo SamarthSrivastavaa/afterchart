@@ -251,17 +251,17 @@ describe('error states (T25): what happened and what to do', () => {
 })
 
 describe('samples (T25)', () => {
-  it('labelled "Saved result · analysed {date}", opened from the saved JSON; an invalid file is left out', () => {
+  it('labelled "Saved sample · analysed {date}", opened from the saved JSON; an invalid file is left out', () => {
     const { samples, rejected } = loadSamples([
       { key: 'one', json: dated(), image: 1, imageType: 'image/png' },
       { key: 'broken', json: { ...dated(), state: 'MAYBE' }, image: 2, imageType: 'image/png' },
       { key: 'empty', json: null, image: 3, imageType: 'image/png' },
     ])
     expect(samples.map((s) => s.key)).toEqual(['one'])
-    expect(samples[0]!.label).toBe('Saved result · analysed Dec 9, 2026')
+    expect(samples[0]!.label).toBe('Saved sample · analysed Dec 9, 2026')
     expect(samples[0]!.result.cached).toBe(true)
     expect(rejected).toEqual(['broken', 'empty'])
-    expect(sampleLabel({ analysis_time: '2026-12-31T23:30:00Z' })).toBe('Saved result · analysed Dec 31, 2026')
+    expect(sampleLabel({ analysis_time: '2026-12-31T23:30:00Z' })).toBe('Saved sample · analysed Dec 31, 2026')
   })
 })
 

@@ -46,6 +46,10 @@ if ($appJson.expo.version -ne $Version) { throw "app.json expo.version is $($app
 $versionCode = $appJson.expo.android.versionCode
 if (-not ($versionCode -is [int] -or $versionCode -is [long]) -or $versionCode -lt 1) { throw "Set expo.android.versionCode in app.json (a positive integer, higher than any earlier release)." }
 
+# Home must not ship empty (v3 review): the saved samples need at least one real entry.
+$samples = Get-Content (Join-Path $app 'src\samples\index.ts') -Raw
+if ($samples -match "SAMPLE_SOURCES\s*:\s*SampleSource\[\]\s*=\s*\[\s*\]") { throw "No saved samples in app\src\samples\index.ts (PLACEHOLDER(T25)): add the real saved results before a release." }
+
 # Output names, checked before building: a release file is never overwritten.
 $dist = Join-Path $repo 'dist'
 $name = "afterchart-v$Version.apk"

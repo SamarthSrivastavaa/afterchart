@@ -9,7 +9,7 @@ import { TabBar } from '../../ui/TabBar'
 
 export default function TabsLayout() {
   const [sheet, setSheet] = useState(false)
-  const { fromGallery, latest } = useStartCheck()
+  const { fromGallery, latest, busy } = useStartCheck()
   return (
     <>
       <Tabs
@@ -24,18 +24,21 @@ export default function TabsLayout() {
       <CentreSheet
         open={sheet}
         onClose={() => setSheet(false)}
+        busy={busy}
         actions={[
           {
             icon: 'flash',
             title: 'Latest screenshot',
             detail: 'Your newest screenshot, checked in one tap',
             onPress: () => void latest(),
+            startsCheck: true,
           },
           {
             icon: 'images',
             title: 'Choose from gallery',
             detail: 'Pick any chart screenshot',
             onPress: () => void fromGallery(),
+            startsCheck: true,
           },
           {
             icon: 'share-social',

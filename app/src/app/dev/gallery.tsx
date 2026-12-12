@@ -95,7 +95,7 @@ export default function Gallery() {
           ) : null}
         </>
       ) : names[pick] === 'Checking: matching' ? (
-        <CheckingView state={{ phase: 'checking', stage: 'matching', detail: { ticker: 'TEST', pools: 3 } }} />
+        <CheckingView state={{ phase: 'checking', stage: 'matching', detail: { named: 5, pools: 3 } }} />
       ) : names[pick] === 'Checking: done (DATED)' ? (
         <CheckingView
           key={replay}
@@ -103,7 +103,7 @@ export default function Gallery() {
             phase: 'done',
             result: GALLERY_STATES[0]!.result,
             reached: 'measuring_after',
-            detail: { ticker: 'TEST', pools: 1 },
+            detail: { named: 2, pools: 1 },
           }}
           onFinished={() => setTimeout(() => setReplay((n) => n + 1), 1500)}
         />

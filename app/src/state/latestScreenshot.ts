@@ -15,11 +15,14 @@ export type LatestState =
   | { kind: 'needs_permission' }
   | { kind: 'denied' }
   | { kind: 'none' }
+  /** Access to selected photos only (Android 14+, iOS), and no screenshot among them. */
+  | { kind: 'limited' }
   | { kind: 'ready'; file: UploadFile }
 
-async function newest(): Promise<LatestState> {
+async function newest(limited: boolean): Promise<LatestState> {
+  const empty: LatestState = { kind: limited ? 'limited' : 'none' }
   const album = await MediaLibrary.getAlbumAsync('Screenshots')
-  if (!album) return { kind: 'none' }
+  if (!album) return empty
   const page = await MediaLibrary.getAssetsAsync({
     album,
     first: 1,
@@ -27,7 +30,7 @@ async function newest(): Promise<LatestState> {
     sortBy: [['creationTime', false]],
   })
   const a = page.assets[0]
-  if (!a) return { kind: 'none' }
+  if (!a) return empty
   const info = await MediaLibrary.getAssetInfoAsync(a)
   const uri = info.localUri ?? a.uri
   // The type is decided by the server from the bytes; PNG is only the label of the upload part.
@@ -39,7 +42,7 @@ export async function status(): Promise<LatestState> {
   try {
     const p = await MediaLibrary.getPermissionsAsync(false, ['photo'])
     if (!p.granted) return p.canAskAgain ? { kind: 'needs_permission' } : { kind: 'denied' }
-    return await newest()
+    return await newest(p.accessPrivileges === 'limited')
   } catch {
     return { kind: 'unknown' }
   }
@@ -50,8 +53,18 @@ export async function request(): Promise<LatestState> {
   try {
     const p = await MediaLibrary.requestPermissionsAsync(false, ['photo'])
     if (!p.granted) return { kind: 'denied' }
-    return await newest()
+    return await newest(p.accessPrivileges === 'limited')
   } catch {
     return { kind: 'unknown' }
   }
+}
+
+/** With access to selected photos only: the system picker to allow more, then look again. */
+export async function allowMore(): Promise<LatestState> {
+  try {
+    await MediaLibrary.presentPermissionsPickerAsync(['photo'])
+  } catch {
+    // Not offered on this system: look again with what is allowed.
+  }
+  return status()
 }

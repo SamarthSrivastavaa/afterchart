@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { Providers } from '../providers'
 import { CheckProvider } from '../state/CheckContext'
+import { ReplayIntroContext } from '../state/intro'
 import { prefs } from '../state/prefs'
 import { color } from '../theme/tokens'
 import { Intro } from '../ui/Intro'
@@ -26,19 +27,22 @@ export default function Layout() {
     prefs.markIntroSeen()
     setIntro(null)
   }, [])
+  const replay = useCallback(() => setIntro('full'), [])
   return (
     <Providers>
       <CheckProvider>
-        <StatusBar style="light" />
-        <View style={{ flex: 1, backgroundColor: color.bg }}>
-          {/* While the intro plays, the app underneath is hidden from screen readers. */}
-          <View style={{ flex: 1 }} importantForAccessibility={intro ? 'no-hide-descendants' : 'auto'}>
-            <Stack
-              screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: 'fade' }}
-            />
+        <ReplayIntroContext.Provider value={replay}>
+          <StatusBar style="light" />
+          <View style={{ flex: 1, backgroundColor: color.bg }}>
+            {/* While the intro plays, the app underneath is hidden from screen readers. */}
+            <View style={{ flex: 1 }} importantForAccessibility={intro ? 'no-hide-descendants' : 'auto'}>
+              <Stack
+                screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.bg }, animation: 'fade' }}
+              />
+            </View>
+            {intro ? <Intro short={intro === 'short'} onDone={done} /> : null}
           </View>
-          {intro ? <Intro short={intro === 'short'} onDone={done} /> : null}
-        </View>
+        </ReplayIntroContext.Provider>
       </CheckProvider>
     </Providers>
   )

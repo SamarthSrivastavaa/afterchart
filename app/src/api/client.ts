@@ -97,7 +97,9 @@ export const CHECK_STAGES: readonly CheckStage[] = ['reading', 'finding_pool', '
 export interface StageDetail {
   image?: { width: number; height: number }
   regions?: { field: string; box: { x0: number; y0: number; x1: number; y1: number } }[]
-  ticker?: string
+  /** Pools whose base symbol is the ticker, before the address and pair checks. */
+  named?: number
+  /** Pools kept for matching. Counts only: stage details never carry the screenshot's text. */
   pools?: number
 }
 
@@ -119,8 +121,9 @@ export function readDetail(d: unknown): StageDetail {
           (k) => typeof ((r as { box?: Record<string, unknown> }).box ?? {})[k] === 'number',
         ),
     )
-  if (typeof o.ticker === 'string') out.ticker = o.ticker
-  if (typeof o.pools === 'number' && Number.isInteger(o.pools) && o.pools >= 0) out.pools = o.pools
+  const count = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0
+  if (count(o.named)) out.named = o.named
+  if (count(o.pools)) out.pools = o.pools
   return out
 }
 

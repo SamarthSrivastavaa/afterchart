@@ -48,12 +48,14 @@ export interface CheckDeps {
 /**
  * What a stage can show while it runs (v3 Checking screen), accumulated: the regions the parser
  * read (coordinates in the image, never their text) with the image size, then how many pools
- * share the ticker. Real values from the pipeline, nothing estimated.
+ * share the ticker and how many were kept (counts, never the ticker). Real values from the pipeline, nothing estimated.
  */
 export interface StageDetail {
   image?: { width: number; height: number };
   regions?: Array<{ field: string; box: { x0: number; y0: number; x1: number; y1: number } }>;
-  ticker?: string;
+  /** Pools whose base symbol is the ticker, before the address and pair checks. */
+  named?: number;
+  /** Pools kept for matching. */
   pools?: number;
 }
 
@@ -338,7 +340,9 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
       );
       if (candidates.status !== 'ok') reason = candidates.reason;
       else {
-        deps.onStage?.('matching', { ...(ticker ? { ticker } : {}), pools: candidates.candidates.length });
+        // Counts only, never the ticker: stage details carry no text from the screenshot.
+        const narrowed = candidates.rejected.filter((x) => x.reason === 'fragment_mismatch' || x.reason === 'quote_mismatch').length;
+        deps.onStage?.('matching', { named: candidates.candidates.length + narrowed, pools: candidates.candidates.length });
         match = await matchPools(
           candidates.candidates.map((c) => {
             const created = c.createdAt ? Date.parse(c.createdAt) / 1000 : Number.NaN;

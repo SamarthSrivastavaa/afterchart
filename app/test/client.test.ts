@@ -40,7 +40,7 @@ describe('client.check: upload, then poll the job for the real stage (builder, D
       [
         json(200, { id: 'j_1', status: 'running', stage: 'reading' }),
         json(200, { id: 'j_1', status: 'running', stage: 'finding_pool' }),
-        json(200, { id: 'j_1', status: 'running', stage: 'matching', detail: { ticker: 'TWO', pools: 27, junk: 'x' } }),
+        json(200, { id: 'j_1', status: 'running', stage: 'matching', detail: { named: 27, pools: 3, ticker: 'TWO', junk: 'x' } }),
         json(200, { id: 'j_1', status: 'done', result }),
       ],
     )
@@ -58,7 +58,7 @@ describe('client.check: upload, then poll the job for the real stage (builder, D
       { phase: 'upload', fraction: 1 },
       { phase: 'stage', stage: 'reading', detail: {} },
       { phase: 'stage', stage: 'finding_pool', detail: {} },
-      { phase: 'stage', stage: 'matching', detail: { ticker: 'TWO', pools: 27 } },
+      { phase: 'stage', stage: 'matching', detail: { named: 27, pools: 3 } },
     ])
   })
 
@@ -169,7 +169,7 @@ describe('client.check: upload, then poll the job for the real stage (builder, D
 })
 
 describe('stage detail from the server is checked before use', () => {
-  it('keeps well-formed regions, image size, ticker and pool count; drops anything else', async () => {
+  it('keeps well-formed regions, image size and pool counts; drops anything else, the ticker included', async () => {
     const { readDetail } = await import('../src/api/client')
     expect(readDetail(null)).toEqual({})
     expect(
@@ -177,15 +177,16 @@ describe('stage detail from the server is checked before use', () => {
         image: { width: 1080, height: 2340 },
         regions: [{ field: 'price_usd', box: { x0: 1, y0: 2, x1: 3, y1: 4 } }, { field: 'bad', box: { x0: 'a' } }, 7],
         ticker: 'TWO',
-        pools: 27,
+        named: 27,
+        pools: 3,
         text: 'secret',
       }),
     ).toEqual({
       image: { width: 1080, height: 2340 },
       regions: [{ field: 'price_usd', box: { x0: 1, y0: 2, x1: 3, y1: 4 } }],
-      ticker: 'TWO',
-      pools: 27,
+      named: 27,
+      pools: 3,
     })
-    expect(readDetail({ pools: -1, image: { width: 0, height: 5 } })).toEqual({})
+    expect(readDetail({ pools: -1, named: 1.5, image: { width: 0, height: 5 } })).toEqual({})
   })
 })

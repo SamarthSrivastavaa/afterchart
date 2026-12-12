@@ -31,7 +31,7 @@ export default function Sharing() {
         </Card>
       ))}
       <AppText variant="caption" tone="textTertiary">
-        The image is sent unchanged and is not stored; only its fingerprint (SHA-256) is kept with the result.
+        The image is sent unchanged and is not stored, unless you choose to publish it with a receipt; only its fingerprint (SHA-256) is kept with the result.
       </AppText>
     </Screen>
   )

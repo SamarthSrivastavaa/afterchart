@@ -746,8 +746,10 @@ describe('pipeline stages (onStage), in the real order', () => {
     const at = (s: CheckStage) => details.find(([x]) => x === s)![1];
     expect(at('reading')).toEqual({});
     expect(at('finding_pool')).toHaveProperty('regions'); // the test parser gives no boxes: an empty list
-    expect(at('matching')).toMatchObject({ ticker: 'TEST', pools: 1 });
-    expect(JSON.stringify(details)).not.toMatch(/\$2\.000|100\.0%/); // never the screenshot's text
+    // Counts only: the pools sharing the ticker, and those kept for matching. Never the ticker itself.
+    expect(at('matching')).toMatchObject({ named: 1, pools: 1 });
+    expect(at('matching')).not.toHaveProperty('ticker');
+    expect(JSON.stringify(details)).not.toMatch(/\$2\.000|100\.0%|TEST/); // never the screenshot's text
   });
 
   it('DATED: reading, finding the pool, matching, measuring after', async () => {

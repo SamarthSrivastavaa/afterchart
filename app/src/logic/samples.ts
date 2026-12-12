@@ -1,5 +1,5 @@
 /**
- * Samples (T25): saved results that open offline, each labelled "Saved result · analysed
+ * Samples (T25): saved results that open offline, each labelled "Saved sample · analysed
  * {date}", with "Run again live" re-sending the same screenshot. Each sample is a real
  * result saved from the backend (`GET /v1/checks/{id}` JSON) and its screenshot; see
  * assets/samples/README.md. A file that does not validate is left out, never patched.
@@ -24,14 +24,14 @@ export interface Sample {
   result: CheckResult
   image: unknown
   imageType: SampleSource['imageType']
-  /** "Saved result · analysed Dec 9, 2026". */
+  /** "Saved sample · analysed Dec 9, 2026". */
   label: string
 }
 
 /** The analysis date in UTC, so the label does not move with the phone's time zone. */
 export function sampleLabel(r: Pick<CheckResult, 'analysis_time'>): string {
   const d = new Date(r.analysis_time)
-  return `Saved result · analysed ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
+  return `Saved sample · analysed ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
 }
 
 export function loadSamples(sources: readonly SampleSource[]): { samples: Sample[]; rejected: string[] } {

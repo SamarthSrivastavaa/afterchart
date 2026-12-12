@@ -17,9 +17,12 @@ export function useCheck() {
   const [state, setState] = useState<CheckState>({ phase: 'idle' })
   /** Ignore events from a run that a newer run replaced. */
   const runId = useRef(0)
+  /** Changes with every run, so a view keyed on it starts each run afresh. */
+  const [runKey, setRunKey] = useState(0)
 
   const run = useCallback(async (file: UploadFile) => {
     const id = ++runId.current
+    setRunKey(id)
     let reached: StepKey = 'upload'
     let detail: StageDetail = {}
     const set = (s: CheckState) => {
@@ -56,5 +59,5 @@ export function useCheck() {
     setState({ phase: 'idle' })
   }, [])
 
-  return { state, run, reset }
+  return { state, run, reset, runKey }
 }

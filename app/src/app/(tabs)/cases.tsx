@@ -12,7 +12,7 @@ export default function Cases() {
       </AppText>
       <Card style={{ gap: space.sm }}>
         <AppText variant="title">No case files yet</AppText>
-        <AppText tone="textSecondary">Every check you run is kept here, on this phone only.</AppText>
+        <AppText tone="textSecondary">Your checks from this session appear on Home under Recent checks. Saved case files arrive in this tab next.</AppText>
       </Card>
     </Screen>
   )

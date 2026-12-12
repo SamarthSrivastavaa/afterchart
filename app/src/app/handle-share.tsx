@@ -1,8 +1,8 @@
 /**
  * Share intake (T22): Telegram, Photos or any app → Share → Afterchart lands here
- * (+native-intent.ts). The shared image is checked (single image shares: app.json); anything
- * else is refused clearly. A second share while this screen is open is not picked up: share
- * again from the other app once this check has finished.
+ * (+native-intent.ts). The shared image is checked on the app's one shared check (Home shows its
+ * stages and opens the result); anything else is refused clearly. A share is the user's latest
+ * request, so it replaces a check that was still running (that run's events are ignored).
  * The server checks the type again from the bytes, so an empty or odd MIME type from the
  * sharing app is not refused here.
  */
@@ -11,8 +11,7 @@ import { useIncomingShare } from 'expo-sharing'
 import { useEffect, useRef } from 'react'
 import { ACCEPTED_TYPES, normaliseType } from '../api/client'
 import { ERRORS, type ErrorView } from '../logic/errors'
-import { useCheck } from '../state/useCheck'
-import { CheckingView } from '../ui/CheckingView'
+import { useSharedCheck } from '../state/CheckContext'
 import { ErrorNotice } from '../ui/ErrorNotice'
 import { ResultSkeleton } from '../ui/Loading'
 import { Screen } from '../ui/Screen'
@@ -32,7 +31,7 @@ const typeFor = (mime: string | null | undefined) => {
 
 export default function HandleShare() {
   const { sharedPayloads, resolvedSharedPayloads, isResolving, error } = useIncomingShare()
-  const { state, run } = useCheck()
+  const { run, setNotice } = useSharedCheck()
   const started = useRef(false)
 
   const image = resolvedSharedPayloads.find((p) => p.contentType === 'image')
@@ -42,33 +41,22 @@ export default function HandleShare() {
     if (started.current || isResolving || !image || !uri) return
     started.current = true
     const size = (image as { contentSize?: number | null }).contentSize ?? null
+    setNotice(null)
     void run({ uri, type: typeFor(image.contentMimeType), size })
-  }, [image, uri, isResolving, run])
-
-  // Keep Home under the result. The shared payload is not cleared: clearing deletes the cached
-  // copy, and a receipt may still publish this image (review, Dec 11). The next share replaces it.
-  // PLACEHOLDER(T22): confirm on the Seeker that the URI stays readable (docs/app-device-checklist.md).
-  const finished = (id: string) => {
+    // Home shows the stages and opens the result. The shared payload is not cleared: clearing
+    // deletes the cached copy, and a receipt may still publish this image (review, Dec 11).
+    // PLACEHOLDER(T22): confirm on the Seeker that the URI stays readable (docs/app-device-checklist.md).
     router.replace('/')
-    router.push({ pathname: '/check/[id]', params: { id } })
-  }
+  }, [image, uri, isResolving, run, setNotice])
 
   const home = () => router.replace('/')
   // useIncomingShare starts unresolved: payloads waiting to be resolved count as loading.
   const opening = isResolving || (sharedPayloads.length > 0 && resolvedSharedPayloads.length === 0 && !error)
-  const failed = !opening && state.phase === 'idle' && (error || !uri)
+  const failed = !opening && (error || !uri)
   return (
     <Screen>
       {opening ? <ResultSkeleton label="Opening the shared image" /> : null}
       {failed ? <ErrorNotice error={error || image ? SHARE_FAILED : ERRORS.unsupported_type} onHome={home} /> : null}
-      {state.phase !== 'idle' ? (
-        <CheckingView
-          state={state}
-          onRetry={state.phase === 'error' ? () => void run(state.file) : undefined}
-          onHome={home}
-          onFinished={(r) => finished(r.id)}
-        />
-      ) : null}
     </Screen>
   )
 }

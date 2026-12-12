@@ -1,6 +1,6 @@
 # Task status
 
-Updated Dec 11, 2026. Commit hashes are those after the Dec 9 history rewrite (PLAN.md removed from history).
+Updated Dec 12, 2026. Commit hashes are those after the Dec 9 history rewrite (PLAN.md removed from history).
 
 Statuses: **done** (acceptance met, committed), **done-with-placeholder** (code complete and committed; a real input is still missing, marked `PLACEHOLDER(T##)` in code or PENDING in docs), **blocked-on-me** (needs the builder), **not started**.
 
@@ -72,3 +72,26 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | G6 Feature freeze | PENDING |
 | G7 Cold install | PENDING |
 | G8 Submission | PENDING |
+
+## Experience overhaul v3 (Dec 12; replaces UI v2)
+
+Order follows the brief. Structural screens before the Dec 13 18:00 IST freeze; visual-only polish until Dec 14 12:00 IST.
+
+| Screen | Status | Commit |
+| --- | --- | --- |
+| design.md, tokens, fonts | done, reviewed | `56b6da8` |
+| Opening intro | done, reviewed | `895ee08` |
+| Result (verdict + Skia hero chart) | done, reviewed, findings fixed | `5b3d67e`, `64aee52`, fixes in the Home commit |
+| Checking (real stages) | done; review is combined with Home's | `e70d5d8` |
+| Home, tab bar, centre sheet | done; review pending | this commit |
+| How we know | not started | — |
+| Share card | not started | — |
+| Receipt | not started | — |
+| Onboarding | not started | — |
+| Case files | placeholder tab | — |
+| Method | placeholder tab ("Benchmark publishes Dec 13") | — |
+| Settings | placeholder tab (replay intro) | — |
+| States (lit illustrations) | not started | — |
+| Icon and splash export | not started | — |
+
+New native modules (Skia, Reanimated, haptics, media library, linear gradient, fonts) need `npm ci` and a dev-client rebuild on the builder's machine.

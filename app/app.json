@@ -69,7 +69,18 @@
           ]
         }
       ],
-      "./plugins/withNoDevMenuFab"
+      "./plugins/withNoDevMenuFab",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Afterchart reads your newest screenshot only when you tap \"Check latest screenshot\".",
+          "savePhotosPermission": false,
+          "isAccessMediaLocationEnabled": false,
+          "granularPermissions": [
+            "photo"
+          ]
+        }
+      ]
     ],
     "scheme": "afterchart",
     "slug": "afterchart",

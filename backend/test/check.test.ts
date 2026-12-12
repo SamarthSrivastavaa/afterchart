@@ -115,7 +115,7 @@ describe('POST /v1/checks end to end', () => {
     expect(chart.points.length).toBeGreaterThan(10);
     expect(chart.points.length).toBeLessThanOrEqual(200);
     expect(chart.window.start).toBe(Date.parse(r.windows[0].start) / 1000);
-    expect(chart.points.some(([t, c]: [number, number]) => t === chart.window.start && c === 2)).toBe(true); // the spike's close
+    expect(chart.points.some(([t, c]: [number, number]) => t === chart.window.start + 60 && c === 2)).toBe(true); // the spike's first minute, at its close
     const cant = await json(await upload(setup({ parser: testParser({ price: '$2.000', m5: '+100.0%' }) }).app));
     expect(cant.bundle.chart).toBeNull();
   });

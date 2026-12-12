@@ -31,22 +31,28 @@ export function ActionButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
+      // The gradient goes in HeroUI's background slot, under the press highlight.
+      background={
+        kind === 'primary' ? (
+          <Button.Background>
+            <LinearGradient
+              colors={[...aurora]}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ position: 'absolute', inset: 0 }}
+            />
+          </Button.Background>
+        ) : undefined
+      }
       style={[
-        { height: kind === 'primary' ? touch.primary : touch.min + 4, borderRadius: radius.button, overflow: 'hidden' },
-        kind === 'secondary' ? { backgroundColor: color.surface2, borderWidth: 1, borderColor: color.hairline } : null,
+        { height: kind === 'ghost' ? touch.min + 4 : touch.primary, borderRadius: radius.button, overflow: 'hidden' },
+        // A secondary that reads as a button: a lit surface and a border at 3:1 or more.
+        kind === 'secondary'
+          ? { backgroundColor: color.surface2, borderWidth: 1, borderColor: color.textTertiary }
+          : null,
         flex ? { flex: 1 } : null,
       ]}
     >
-      {kind === 'primary' ? (
-        <Button.Background>
-          <LinearGradient
-            colors={[...aurora]}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={{ position: 'absolute', inset: 0 }}
-          />
-        </Button.Background>
-      ) : null}
       <Button.Label
         style={{ color: kind === 'primary' ? color.onAccent : kind === 'secondary' ? color.text : color.accent }}
       >

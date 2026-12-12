@@ -23,7 +23,8 @@ describe('chart series for the hero chart (v3): real closes, adaptive resolution
   it('keeps every minute of the window, is time-ordered, within [history start, now], and at most 200 points', () => {
     const s = buildSeries(store(4), w, now)!
     expect(s.points.length).toBeLessThanOrEqual(CHART_MAX_POINTS)
-    for (let t = w.start; t <= w.end; t += 60) expect(s.points.some(([x]) => x === t), String(t)).toBe(true)
+    // Every minute of the window, stamped at its close (start + 60 s).
+    for (let t = w.start; t <= w.end; t += 60) expect(s.points.some(([x]) => x === t + 60), String(t)).toBe(true)
     expect(s.points.map(([t]) => t)).toEqual([...s.points.map(([t]) => t)].sort((a, b) => a - b))
     expect(new Set(s.points.map(([t]) => t)).size).toBe(s.points.length)
     expect(s.points.at(-1)![0]).toBeLessThanOrEqual(now)
@@ -33,11 +34,12 @@ describe('chart series for the hero chart (v3): real closes, adaptive resolution
   it('minutes near the window, hours elsewhere, days before the hours: every point is a real close', () => {
     const st = store(4)
     const s = buildSeries(st, w, now)!
+    // Each point is a real close, stamped at the end of its candle (minute, hour or day).
     for (const [t, close] of s.points) {
-      const closes = [st.minute.get(t)?.c, st.hour.get(t)?.c, st.day.get(t)?.c]
+      const closes = [st.minute.get(t - 60)?.c, st.hour.get(t - 3600)?.c, st.day.get(t - 86400)?.c]
       expect(closes, String(t)).toContain(close)
     }
-    expect(s.points[0]![0]).toBe(T0 - 10 * 86400) // the oldest day candle
+    expect(s.points[0]![0]).toBe(T0 - 9 * 86400) // the oldest day candle, at its close
   })
 
   it('no candles: no series; non-positive or future closes are left out', () => {
@@ -48,5 +50,21 @@ describe('chart series for the hero chart (v3): real closes, adaptive resolution
     const s = buildSeries(st, w, now)!
     expect(s.points.some(([, v]) => v <= 0)).toBe(false)
     expect(s.points.some(([t]) => t > now)).toBe(false)
+  })
+})
+
+describe('budgets and the cap (review, Dec 12)', () => {
+  it('a window 180 days old keeps the margin minutes dense, and the cap holds for a very wide window', () => {
+    const minute = new Map<number, Candle>()
+    const hour = new Map<number, Candle>()
+    const W = T0 + 10 * 86400
+    for (let m = -120; m < 400; m++) minute.set(W + m * 60, c(W + m * 60, 1 + m / 1e4))
+    for (let h = 0; h < 180 * 24; h++) hour.set(T0 + h * H, c(T0 + h * H, 1 + (h % 50) / 100))
+    const s = buildSeries({ minute, hour, day: new Map() }, { start: W, end: W + 60 }, T0 + 200 * 86400)!
+    const nearWindow = s.points.filter(([t]) => t >= W - 3600 && t <= W + 2 * 3600)
+    expect(nearWindow.length).toBeGreaterThan(40)
+    expect(s.points.length).toBeLessThanOrEqual(CHART_MAX_POINTS)
+    const wide = buildSeries({ minute, hour, day: new Map() }, { start: W, end: W + 350 * 60 }, T0 + 200 * 86400)!
+    expect(wide.points.length).toBeLessThanOrEqual(CHART_MAX_POINTS)
   })
 })

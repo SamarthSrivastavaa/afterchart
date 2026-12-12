@@ -10,7 +10,8 @@ import { Pressable, useWindowDimensions, View } from 'react-native'
 import type { CheckResult } from '../api/types'
 import { signedChange } from '../logic/change'
 import { pct, spokenUsd, usd, type OffsetSource } from '../logic/format'
-import { liquidityRow, liquiditySummary } from '../logic/result'
+import { afterCard, liquidityRow, liquiditySummary, resultView } from '../logic/result'
+import { chartModel } from '../logic/chart'
 import { utcShort, verdict } from '../logic/verdict'
 import { reasonText } from '../logic/reasons'
 import { color, radius, space, stateColor } from '../theme/tokens'
@@ -81,7 +82,12 @@ function VerdictCard({
             </AppText>
           ) : null}
         </View>
-        <AppText variant="headline" style={{ marginTop: space.xs }}>
+        {v.kicker ? (
+          <AppText variant="label" tone="textSecondary" style={{ marginTop: space.xs }}>
+            {v.kicker}
+          </AppText>
+        ) : null}
+        <AppText variant="headline" style={v.kicker ? null : { marginTop: space.xs }}>
           {v.title}
         </AppText>
         {v.local ? (
@@ -96,7 +102,7 @@ function VerdictCard({
         ) : null}
         {v.detail ? <AppText tone="textSecondary">{v.detail}</AppText> : null}
         {savedLabel ? (
-          <AppText variant="caption" tone="textTertiary" style={{ marginTop: space.xs }}>
+          <AppText variant="caption" tone="textSecondary" style={{ marginTop: space.xs }}>
             {savedLabel}
           </AppText>
         ) : null}
@@ -131,6 +137,10 @@ export function ResultView({
   const [details, setDetails] = useState(false)
   const now = useNow()
   const since = a?.changeSince ?? null
+  const view = resultView(result, 0)
+  const card = a ? afterCard(a, 0) : null
+  const rise = a?.largestRise
+  const fall = a?.largestFall
 
   return (
     <View style={{ gap: space.lg }}>
@@ -170,7 +180,7 @@ export function ResultView({
         </Card>
       ) : null}
 
-      {result.state === 'DATED' && result.bundle.chart ? (
+      {result.state === 'DATED' && chartModel(result, 'all') ? (
         <Card style={{ padding: space.xl }}>
           <HeroChart result={result} />
         </Card>
@@ -184,8 +194,14 @@ export function ResultView({
             </Tile>
           ) : null}
           {a.now ? (
-            <Tile label="NOW" spoken={`Price now: ${spokenUsd(usd(a.now.price))}`}>
+            <Tile
+              label="NOW"
+              spoken={`Price now: ${spokenUsd(usd(a.now.price))}, at the check, ${utcShort(a.now.at * 1000, now)}`}
+            >
               <Price value={a.now.price} size={22} />
+              <AppText variant="caption" tone="textTertiary" figures>
+                {`at the check, ${utcShort(a.now.at * 1000, now)}`}
+              </AppText>
             </Tile>
           ) : null}
           {since !== null ? (
@@ -196,28 +212,38 @@ export function ResultView({
         </View>
       ) : null}
 
-      {a && (a.largestRise || a.largestFall) ? (
+      {card ? (
         <Card>
           <AppText variant="label" tone="textSecondary">
             After
           </AppText>
-          {a.largestRise ? (
+          {card.highest ? (
             <AfterRow
-              label={a.largestRise.change > 0 ? 'Highest close' : 'Never closed above THEN'}
-              change={a.largestRise.change}
-              when={utcShort(a.largestRise.hour * 1000, now)}
+              label={card.highest.label}
+              change={card.highest.change}
+              when={`in the hour from ${utcShort(rise!.hour * 1000, now)}`}
             />
           ) : null}
-          {a.largestFall ? (
+          {card.lowest ? (
             <AfterRow
-              label={a.largestFall.change < 0 ? 'Lowest close' : 'Never closed below THEN'}
-              change={a.largestFall.change}
-              when={utcShort(a.largestFall.hour * 1000, now)}
+              label={card.lowest.label}
+              change={card.lowest.change}
+              when={`in the hour from ${utcShort(fall!.hour * 1000, now)}`}
             />
           ) : null}
           <AppText variant="caption" tone="textTertiary">
-            Hourly closes, relative to THEN.
+            {card.basis}
+            {a && a.horizon.capped ? ' Covers the first 180 days after the window.' : ''}
+            {a && a.then && a.hoursUsed < a.hoursInHorizon
+              ? ` ${a.hoursInHorizon - a.hoursUsed} of ${a.hoursInHorizon} hours have no candle in the record.`
+              : ''}
           </AppText>
+        </Card>
+      ) : null}
+
+      {view.afterNote ? (
+        <Card>
+          <AppText tone="textSecondary">{view.afterNote}</AppText>
         </Card>
       ) : null}
 
@@ -248,12 +274,6 @@ export function ResultView({
               {liquidityRow(a.liquidity, 0).note}
             </AppText>
           ) : null}
-        </Card>
-      ) : null}
-
-      {result.state === 'DATED' && !a ? (
-        <Card>
-          <AppText tone="textSecondary">What happened next is not available for this result.</AppText>
         </Card>
       ) : null}
 

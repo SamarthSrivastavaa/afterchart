@@ -11,7 +11,10 @@ export const CHART_MAX_POINTS = 200
 const MINUTE_MARGIN_S = 60 * 60
 
 export interface ChartSeries {
-  /** [UTC seconds, close in USD], time-ordered, every one a candle close from CoinGecko. */
+  /**
+   * [UTC seconds, close in USD], time-ordered, every one a candle close from CoinGecko, stamped
+   * at the moment it closed (the candle's start plus its period, never after the analysis time).
+   */
   points: Array<[number, number]>
   /** The dated window [start, end] (minute starts). */
   window: { start: number; end: number }
@@ -57,21 +60,30 @@ function lttb(points: Array<[number, number]>, target: number): Array<[number, n
   return out
 }
 
+/** Points kept for the minutes around the window (the Window and Day ranges stay dense). */
+const MINUTE_BUDGET = 80
+
 export function buildSeries(store: Store, window: { start: number; end: number }, nowS: number, max = CHART_MAX_POINTS): ChartSeries | null {
   const mFrom = window.start - MINUTE_MARGIN_S
   const mTo = window.end + 60 + MINUTE_MARGIN_S
-  const byT = new Map<number, number>()
-  for (const c of store.minute.values()) if (ok(c, nowS) && c.t >= mFrom && c.t < mTo) byT.set(c.t, c.c)
-  for (const c of store.hour.values()) if (ok(c, nowS) && (c.t + 3600 <= mFrom || c.t >= mTo)) byT.set(c.t, c.c)
-  const hours = [...store.hour.values()].filter((c) => ok(c, nowS)).map((c) => c.t)
-  const firstFine = Math.min(mFrom, ...hours)
-  for (const c of store.day.values()) if (ok(c, nowS) && c.t + 86400 <= firstFine) byT.set(c.t, c.c)
-  if (byT.size === 0) return null
+  const close = (c: Candle, period: number): [number, number] => [Math.min(c.t + period, nowS), c.c]
+  const minutes = [...store.minute.values()].filter((c) => ok(c, nowS) && c.t >= mFrom && c.t < mTo).sort((a, b) => a.t - b.t)
+  const hourCandles = [...store.hour.values()].filter((c) => ok(c, nowS)).sort((a, b) => a.t - b.t)
+  const hours = hourCandles.filter((c) => c.t + 3600 <= mFrom || c.t >= mTo)
+  const firstFine = Math.min(mFrom, ...hourCandles.map((c) => c.t))
+  const days = [...store.day.values()].filter((c) => ok(c, nowS) && c.t + 86400 <= firstFine).sort((a, b) => a.t - b.t)
+  if (minutes.length + hours.length + days.length === 0) return null
 
-  const all = [...byT.entries()].sort((a, b) => a[0] - b[0]) as Array<[number, number]>
-  const inWindow = all.filter(([t]) => t >= window.start && t <= window.end)
-  const rest = all.filter(([t]) => t < window.start || t > window.end)
-  const kept = lttb(rest, Math.max(3, max - inWindow.length))
-  const points = [...kept, ...inWindow].sort((a, b) => a[0] - b[0])
+  // The window's own minutes are always kept; the margin minutes get their own budget; hours and
+  // days share what is left. Each zone is downsampled on its own, so resolutions never mix.
+  const inWindow = minutes.filter((c) => c.t >= window.start && c.t <= window.end).map((c) => close(c, 60))
+  const margin = minutes.filter((c) => c.t < window.start || c.t > window.end).map((c) => close(c, 60))
+  const coarse = [...days.map((c) => close(c, 86400)), ...hours.map((c) => close(c, 3600))].sort((a, b) => a[0] - b[0])
+  const windowKept = inWindow.length > max / 2 ? lttb(inWindow, Math.floor(max / 2)) : inWindow
+  const marginKept = lttb(margin, Math.min(MINUTE_BUDGET, Math.max(3, max - windowKept.length - 3)))
+  const coarseKept = lttb(coarse, Math.max(3, max - windowKept.length - marginKept.length))
+  const byT = new Map<number, number>()
+  for (const [t, v] of [...coarseKept, ...marginKept, ...windowKept]) byT.set(t, v)
+  const points = [...byT.entries()].sort((a, b) => a[0] - b[0]).slice(-max) as Array<[number, number]>
   return { points, window }
 }

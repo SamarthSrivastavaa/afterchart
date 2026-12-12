@@ -31,6 +31,9 @@ export function momentRange(startMs: number, endMs: number, offsetMin: number, n
     : `${day(a)}${year}, ${a.hm} – ${day(b)}, ${b.hm}`
 }
 
+/** Keeps a time range on one line: word joiners around the en dash. */
+const unbreakable = (range: string) => range.replace(/–/g, '\u2060–\u2060')
+
 /** `4 days ago`, `3 hours ago`, `just now`: how long before now the moment ended. */
 export function ago(ms: number, nowMs: number): string {
   const m = Math.max(0, Math.floor((nowMs - ms) / 60_000))
@@ -42,7 +45,12 @@ export function ago(ms: number, nowMs: number): string {
 export interface Verdict {
   state: CheckResult['state']
   badge: 'DATED' | 'SEVERAL MOMENTS' | "CAN'T DATE"
-  /** One sentence, from a template: `Taken Dec 5, 09:20–09:23 UTC`. */
+  /** A small label above the title (`Taken`), or null. */
+  kicker: string | null
+  /**
+   * From a template: `Dec 5, 09:20–09:23 UTC` for DATED. Word joiners around the dash and a
+   * no-break space before UTC keep the range from breaking mid-way on narrow screens.
+   */
   title: string
   /** The local time with the zone abbreviation, or null when the phone is on UTC. */
   local: string | null
@@ -70,7 +78,8 @@ export function verdict(
     return {
       state: r.state,
       badge: 'DATED',
-      title: `Taken ${momentRange(s, e, 0, nowMs)} UTC`,
+      kicker: 'Taken',
+      title: `${unbreakable(momentRange(s, e, 0, nowMs))}\u00A0UTC`,
       local: o === 0 ? null : `${momentRange(s, e, o, nowMs)} ${zone?.(s) ?? offsetLabel(o)}`,
       ago: ago(e, nowMs),
       detail: null,
@@ -81,6 +90,7 @@ export function verdict(
     return {
       state: r.state,
       badge: 'SEVERAL MOMENTS',
+      kicker: null,
       title: 'Several moments fit',
       local: null,
       ago: null,
@@ -90,6 +100,7 @@ export function verdict(
   return {
     state: 'CANT_DATE',
     badge: "CAN'T DATE",
+    kicker: null,
     title: "Can't date this screenshot",
     local: null,
     ago: null,

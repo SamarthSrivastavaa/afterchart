@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { chartModel, nearest } from '../src/logic/chart'
+import { availableRanges, breaks, chartModel, nearest } from '../src/logic/chart'
 import { ago, momentRange, verdict } from '../src/logic/verdict'
 import { dated } from './fixtures'
 
@@ -8,12 +8,10 @@ const NOW = Date.UTC(2026, 11, 9, 8, 30)
 describe('verdict card (v3): UTC once, local underneath with its zone, how long ago', () => {
   it('DATED: deterministic title in UTC, local line with the zone, ago', () => {
     const v = verdict(dated(), 330, NOW, () => 'IST')
-    expect(v).toMatchObject({
-      badge: 'DATED',
-      title: 'Taken Dec 5, 09:20–09:23 UTC',
-      local: 'Dec 5, 14:50–14:53 IST',
-      ago: '4 days ago',
-    })
+    expect(v).toMatchObject({ badge: 'DATED', kicker: 'Taken', local: 'Dec 5, 14:50–14:53 IST', ago: '4 days ago' })
+    // Word joiners around the dash and a no-break space before UTC: the range never breaks.
+    expect(v.title).toBe('Dec 5, 09:20\u2060–\u206009:23\u00A0UTC')
+    expect(v.title.replace(/\u2060/g, '').replace(/\u00A0/g, ' ')).toBe('Dec 5, 09:20–09:23 UTC')
   })
 
   it('no zone name: the offset; a UTC phone: no local line; another year: the year shown', () => {
@@ -68,9 +66,10 @@ describe('hero chart model (v3): real series by range, window, THEN, NOW, liquid
   it('All spans the whole series to NOW; Since THEN starts just before the window; Window and Day are narrower', () => {
     const all = chartModel(r, 'all')!
     expect(all.from).toBe(r.bundle.chart!.points[0]![0])
+    expect(availableRanges(r)).toEqual(['day', 'since', 'all']) // Window has too few points in this sparse fixture: its chip is disabled
     expect(all.to).toBe(Math.max(r.bundle.chart!.points.at(-1)![0], r.bundle.after!.now!.at))
     const since = chartModel(r, 'since')!
-    expect(since.from).toBe(W - 1800)
+    expect(since.from).toBeGreaterThanOrEqual(W - 1800) // the first point at or after the span start
     const day = chartModel(r, 'day')!
     expect(day.to - day.from).toBeLessThanOrEqual(24 * 3600 + 120)
     expect(chartModel(r, 'window')).toBeNull() // fewer than 2 points within ±30 min in this sparse fixture
@@ -86,6 +85,18 @@ describe('hero chart model (v3): real series by range, window, THEN, NOW, liquid
   it('no series (older bundles, CAN’T DATE): no chart', () => {
     const old = dated()
     expect(chartModel(old, 'all')).toBeNull()
+  })
+
+  it('the pen lifts across a gap in the record', () => {
+    expect([
+      ...breaks([
+        [0, 1],
+        [60, 1],
+        [120, 1],
+        [900, 1],
+        [960, 1],
+      ]),
+    ]).toEqual([3])
   })
 
   it('nearest point for the scrub tooltip', () => {

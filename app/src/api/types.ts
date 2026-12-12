@@ -54,8 +54,17 @@ export interface After {
   liquidity: Liquidity
 }
 
+/** A region of the screenshot in its own pixels (the parser's box; absent in older bundles). */
+export interface Box {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
 export interface NumberField {
   raw: string | null
+  box?: Box | null
   value: number | null
   interval: [number, number] | null
   status: 'read' | 'unreadable' | 'absent'
@@ -64,6 +73,7 @@ export interface NumberField {
 
 export interface TextField {
   raw: string | null
+  box?: Box | null
   value: string | null
   status: 'read' | 'unreadable' | 'absent'
 }

@@ -1,10 +1,11 @@
-/** How we know (T24): the evidence behind one result; designed loading and missing states. */
+/** How we know (T24, v3 case file): the evidence behind one result; designed loading and missing states. */
 import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
+import type { ImageSourcePropType } from 'react-native'
 import type { CheckResult } from '../../api/types'
 import { errorView, type ErrorView } from '../../logic/errors'
 import { SAMPLES } from '../../samples'
-import { recallResult } from '../../state/results'
+import { recallImage, recallResult } from '../../state/results'
 import { client } from '../../state/useCheck'
 import { ActionButton } from '../../ui/ActionButton'
 import { ErrorNotice } from '../../ui/ErrorNotice'
@@ -15,7 +16,11 @@ import { phoneOffsetMinutes } from '../../ui/time'
 
 export default function HowScreen() {
   const { id, sample } = useLocalSearchParams<{ id: string; sample?: string }>()
-  const saved = sample ? (SAMPLES.samples.find((x) => x.key === sample)?.result ?? null) : null
+  const savedSample = sample ? (SAMPLES.samples.find((x) => x.key === sample) ?? null) : null
+  const saved = savedSample?.result ?? null
+  // The screenshot only if this phone has it: a saved sample's asset, or this session's own upload.
+  const local = recallImage(id)
+  const image = (savedSample?.image as ImageSourcePropType | undefined) ?? (local ? { uri: local.uri } : null)
   const [result, setResult] = useState<CheckResult | null>(saved ?? recallResult(id))
   const [loadError, setLoadError] = useState<ErrorView | null>(null)
   const fetchResult = useCallback(() => client.getCheck(id).then(setResult, (e) => setLoadError(errorView(e))), [id])
@@ -36,7 +41,7 @@ export default function HowScreen() {
         />
       ) : null}
       {!result && !loadError ? <ResultSkeleton label="Loading the evidence" /> : null}
-      {result ? <HowWeKnowView result={result} offsetMinutes={phoneOffsetMinutes} /> : null}
+      {result ? <HowWeKnowView result={result} offsetMinutes={phoneOffsetMinutes} image={image} /> : null}
     </Screen>
   )
 }

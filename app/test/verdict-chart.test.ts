@@ -67,8 +67,8 @@ describe('hero chart model (v3): real series by range, window, THEN, NOW, liquid
 
   it('All spans the whole series to NOW; Since THEN starts just before the window; Window and Day are narrower', () => {
     const all = chartModel(r, 'all')!
-    expect(all.from).toBe(r.bundle.chart.points[0]![0])
-    expect(all.to).toBe(Math.max(r.bundle.chart.points.at(-1)![0], r.bundle.after!.now!.at))
+    expect(all.from).toBe(r.bundle.chart!.points[0]![0])
+    expect(all.to).toBe(Math.max(r.bundle.chart!.points.at(-1)![0], r.bundle.after!.now!.at))
     const since = chartModel(r, 'since')!
     expect(since.from).toBe(W - 1800)
     const day = chartModel(r, 'day')!

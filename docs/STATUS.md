@@ -91,7 +91,7 @@ Order follows the brief. Structural screens before the Dec 13 18:00 IST freeze; 
 | Case files | done (on-device, results only), self-reviewed | `4ef2aa9` |
 | Method | done; benchmark card pending T42 (no numbers until published) | `ae17961` |
 | Settings | done (live server status needs API_BASE_URL, PLACEHOLDER(T07)) | `9e91207` |
-| States (lit illustrations) | done | this commit |
-| Icon and splash export | not started | — |
+| States (lit illustrations) | done | `c102dea` |
+| Icon and splash export | done (code-drawn, every Android size) | this commit |
 
 New native modules (Skia, Reanimated, haptics, media library, linear gradient, fonts) need `npm ci` and a dev-client rebuild on the builder's machine.

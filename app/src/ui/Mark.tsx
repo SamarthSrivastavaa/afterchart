@@ -1,16 +1,12 @@
 /**
  * The Afterchart mark, drawn in code (no stock art): a soft black tile, a thin line that turns
  * into the aurora at one locked moment, and the cursor dot. The same geometry is exported as the
- * app icon and splash by scripts/export-icons.ts (MARK_SVG).
+ * app icon and splash by scripts/export-icons.ts (geometry in theme/mark.ts).
  */
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
+import { MARK_GEOMETRY } from '../theme/mark'
 
-/** The mark in a 100 × 100 box: the before (grey), the after (aurora), the cursor. */
-export const MARK_GEOMETRY = {
-  before: 'M14 62 C24 60 28 48 36 50 C44 52 46 64 52 58',
-  after: 'M52 58 C58 52 62 36 70 38 C78 40 80 30 88 26',
-  cursor: { x: 52, y: 58 },
-} as const
+export { MARK_GEOMETRY }
 
 export function Mark({ size = 36, tile = true }: { size?: number; tile?: boolean }) {
   return (
@@ -32,7 +28,7 @@ export function Mark({ size = 36, tile = true }: { size?: number; tile?: boolean
       ) : null}
       <Path d={MARK_GEOMETRY.before} stroke="#808B88" strokeWidth={5} fill="none" strokeLinecap="round" />
       <Path d={MARK_GEOMETRY.after} stroke="url(#aurora)" strokeWidth={6} fill="none" strokeLinecap="round" />
-      <Rect x={50.5} y={16} width={3} height={70} rx={1.5} fill="#3CF2C9" opacity={0.35} />
+      <Rect {...MARK_GEOMETRY.rail} rx={1.5} fill="#3CF2C9" opacity={0.35} />
       <Circle cx={MARK_GEOMETRY.cursor.x} cy={MARK_GEOMETRY.cursor.y} r={7} fill="#3CF2C9" />
     </Svg>
   )

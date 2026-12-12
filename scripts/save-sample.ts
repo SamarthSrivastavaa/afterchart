@@ -8,7 +8,7 @@
  * It saves the backend's JSON for that check unchanged as app/assets/samples/<key>.json, copies the
  * screenshot beside it, and adds the require() entry to app/src/samples/index.ts. Nothing is edited or
  * invented; a result that is only a service failure (data_timeout, data_unavailable) is refused.
- * The check id is shown in the result's "How we know" screen and in the URL the app polls.
+ * Get the check id by sending the screenshot once: curl.exe -F "image=@shot.png" <API>/v1/checks  (the JSON has "id").
  */
 import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, resolve } from 'node:path';

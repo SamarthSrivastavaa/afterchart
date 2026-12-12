@@ -2,7 +2,7 @@
   "expo": {
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0B0D10",
+        "backgroundColor": "#030505",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -39,11 +39,10 @@
             "image": "./assets/images/splash-icon.png",
             "imageWidth": 76
           },
-          "backgroundColor": "#0B0D10"
+          "backgroundColor": "#030505"
         }
       ],
       "expo-status-bar",
-      "expo-font",
       "expo-asset",
       [
         "expo-sharing",
@@ -55,7 +54,22 @@
             ]
           }
         }
-      ]
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/Inter-Regular.ttf",
+            "./assets/fonts/Inter-Medium.ttf",
+            "./assets/fonts/Inter-SemiBold.ttf",
+            "./assets/fonts/Inter-Bold.ttf",
+            "./assets/fonts/JetBrainsMono-Light.ttf",
+            "./assets/fonts/JetBrainsMono-Regular.ttf",
+            "./assets/fonts/JetBrainsMono-Medium.ttf"
+          ]
+        }
+      ],
+      "./plugins/withNoDevMenuFab"
     ],
     "scheme": "afterchart",
     "slug": "afterchart",
@@ -64,6 +78,6 @@
       "favicon": "./assets/images/favicon.png",
       "output": "static"
     },
-    "backgroundColor": "#0B0D10"
+    "backgroundColor": "#030505"
   }
 }

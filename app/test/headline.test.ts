@@ -39,8 +39,8 @@ describe('format', () => {
     expect(offsetLabel(345)).toBe('UTC+5:45')
   })
 
-  it('prices in full, never subscript notation; percentages and durations', () => {
-    expect(usd(0.000005123)).toBe('$0.000005123')
+  it('prices with four significant digits, tiny ones with subscript zeros (v3, DexScreener convention); percentages and durations', () => {
+    expect(usd(0.000005123)).toBe('$0.0₅5123')
     expect(usd(0.012345)).toBe('$0.01235')
     expect(usd(1.5)).toBe('$1.50')
     expect(usd(264812.4)).toBe('$264,812')

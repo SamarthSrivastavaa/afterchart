@@ -95,7 +95,40 @@ export function usd(v: number): string {
   if (a >= 1) return `${sign}$${a.toFixed(2)}`
   if (a === 0) return '$0'
   const decimals = Math.min(30, Math.max(2, 3 - Math.floor(Math.log10(a))))
-  return `${sign}$${a.toFixed(decimals).replace(/(\.\d*?[1-9])0+$/, '$1')}`
+  const plain = a.toFixed(decimals).replace(/(\.\d*?[1-9])0+$/, '$1')
+  // Four or more zeros after the point: written with a subscript count, as DexScreener prints it
+  // (every zero after the point counted, Q43): 0.00004211 → 0.0₄4211.
+  const m = /^0\.(0{4,})(\d+)$/.exec(plain)
+  return m ? `${sign}$0.0${subscript(m[1]!.length)}${m[2]}` : `${sign}$${plain}`
+}
+
+const SUB = '₀₁₂₃₄₅₆₇₈₉'
+const subscript = (n: number) => String(n).replace(/\d/g, (d) => SUB[Number(d)]!)
+
+export interface PriceParts {
+  sign: string
+  /** `$0`, `$42,415`. */
+  whole: string
+  /** `.` when decimals follow, else empty. */
+  point: string
+  /** Subscript zeros (`0` and its count), drawn small; null when written out. */
+  zeros: { lead: string; count: number } | null
+  /** The digits after the point (after any subscript zeros), drawn lighter. */
+  decimals: string
+}
+
+/** usd() split for a hero number: the whole part, then lighter decimals. Joined, it is usd(v). */
+export function priceParts(v: number): PriceParts {
+  const t = usd(v)
+  const sign = t.startsWith('−') ? '−' : ''
+  const body = sign ? t.slice(1) : t
+  const dot = body.indexOf('.')
+  if (dot < 0) return { sign, whole: body, point: '', zeros: null, decimals: '' }
+  const rest = body.slice(dot + 1)
+  const m = /^0([₀-₉]+)(\d+)$/.exec(rest)
+  if (!m) return { sign, whole: body.slice(0, dot), point: '.', zeros: null, decimals: rest }
+  const count = Number([...m[1]!].map((c) => SUB.indexOf(c)).join(''))
+  return { sign, whole: body.slice(0, dot), point: '.', zeros: { lead: '0', count }, decimals: m[2]! }
 }
 
 const UNITS = [

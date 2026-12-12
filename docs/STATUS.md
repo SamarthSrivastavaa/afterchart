@@ -88,8 +88,8 @@ Order follows the brief. Structural screens before the Dec 13 18:00 IST freeze; 
 | Share card | done, self-reviewed; subagent review waits for the agent limit | `94a4d81` |
 | Receipt | done except the QR (needs a dependency answer); self-reviewed | `700f506` |
 | Onboarding | done, self-reviewed ("Try a sample" needs saved samples, PLACEHOLDER(T25)) | `a23d95f` |
-| Case files | done (on-device, results only), self-reviewed | this commit |
-| Method | placeholder tab ("Benchmark publishes Dec 13") | — |
+| Case files | done (on-device, results only), self-reviewed | `4ef2aa9` |
+| Method | done; benchmark card pending T42 (no numbers until published) | this commit |
 | Settings | placeholder tab (replay intro) | — |
 | States (lit illustrations) | not started | — |
 | Icon and splash export | not started | — |

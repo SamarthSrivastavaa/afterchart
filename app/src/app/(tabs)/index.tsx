@@ -10,7 +10,7 @@
  * sheet shows its outcome here (the card's state, or a one-line notice).
  */
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { router, useFocusEffect } from 'expo-router'
+import { Redirect, router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import { AppState, Image, Linking, Pressable, View, type ImageSourcePropType } from 'react-native'
 import Svg, { Path, Rect } from 'react-native-svg'
@@ -19,6 +19,7 @@ import { signedChange } from '../../logic/change'
 import { verdict } from '../../logic/verdict'
 import { SAMPLES } from '../../samples'
 import { useSharedCheck } from '../../state/CheckContext'
+import { prefs } from '../../state/prefs'
 import { recentResults } from '../../state/results'
 import { useStartCheck } from '../../state/startCheck'
 import { color, hairline, radius, space, stateColor } from '../../theme/tokens'
@@ -268,6 +269,9 @@ export default function Home() {
     },
     [reset],
   )
+
+  // First launch: onboarding once, unless a shared screenshot is already being checked.
+  if (!busy && !prefs.onboardingSeen()) return <Redirect href="/onboarding" />
 
   if (busy)
     return (

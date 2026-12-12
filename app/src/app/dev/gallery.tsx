@@ -2,6 +2,7 @@
  * Development only: every Result state, from saved dev results and labelled synthetic examples,
  * for screenshots on the phone (builder's design brief). Not reachable in a release build.
  */
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { GALLERY_STATES } from '../../dev/states'
@@ -49,6 +50,7 @@ export default function Gallery() {
       <AppText variant="label" tone="textSecondary">
         State gallery (development only)
       </AppText>
+      <ActionButton label="Open onboarding" kind="ghost" onPress={() => router.push('/onboarding')} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.sm }}>
         {names.map((n, i) => (
           <Pressable

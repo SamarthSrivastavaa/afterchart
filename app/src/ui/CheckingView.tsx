@@ -268,8 +268,11 @@ export function CheckingView({
   onRetry,
   onHome,
   onFinished,
+  replay = false,
 }: {
   state: CheckState
+  /** A saved result: play its stages from the first one, in order (onboarding's "Try a sample"). */
+  replay?: boolean
   onRetry?: () => void
   onHome?: () => void
   /** Called once the stages have played out after a result arrived. */
@@ -277,7 +280,7 @@ export function CheckingView({
 }) {
   const reduced = useReducedMotion()
   const target = targetIndex(state)
-  const [shown, setShown] = useState(target)
+  const [shown, setShown] = useState(replay ? 0 : target)
   const finished = useRef(false)
   // The latest callback, without restarting the finishing timer when a parent re-renders.
   const finish = useRef(onFinished)

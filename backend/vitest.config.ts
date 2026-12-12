@@ -10,5 +10,8 @@ export default defineConfig({
   test: {
     include: ['test/**/*.test.ts', '../app/test/**/*.test.ts'],
     environment: 'node',
+    // Half the cores of the dev machine (16): 51 parallel files oversubscribed it, and the image and
+    // property tests then ran past their 5 s limits while a native build was running.
+    maxWorkers: 8,
   },
 });

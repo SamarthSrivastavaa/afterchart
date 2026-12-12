@@ -90,7 +90,42 @@ export const MAX_FLAKY_POLLS = 3
 export type CheckStage = 'reading' | 'finding_pool' | 'matching' | 'measuring_after'
 export const CHECK_STAGES: readonly CheckStage[] = ['reading', 'finding_pool', 'matching', 'measuring_after']
 /** What a running check reports: the upload fraction, then each stage the server enters. */
-export type CheckEvent = { phase: 'upload'; fraction: number } | { phase: 'stage'; stage: CheckStage }
+/**
+ * What a stage can show while it runs (backend check.ts StageDetail): the regions the parser read
+ * (image coordinates, never text) with the image size, then how many pools share the ticker.
+ */
+export interface StageDetail {
+  image?: { width: number; height: number }
+  regions?: { field: string; box: { x0: number; y0: number; x1: number; y1: number } }[]
+  ticker?: string
+  pools?: number
+}
+
+/** Keeps only well-formed detail fields from a server answer. */
+export function readDetail(d: unknown): StageDetail {
+  if (!d || typeof d !== 'object') return {}
+  const o = d as Record<string, unknown>
+  const out: StageDetail = {}
+  const img = o.image as { width?: unknown; height?: unknown } | undefined
+  if (img && typeof img.width === 'number' && typeof img.height === 'number' && img.width > 0 && img.height > 0)
+    out.image = { width: img.width, height: img.height }
+  if (Array.isArray(o.regions))
+    out.regions = o.regions.filter(
+      (r): r is NonNullable<StageDetail['regions']>[number] =>
+        !!r &&
+        typeof r === 'object' &&
+        typeof (r as { field?: unknown }).field === 'string' &&
+        ['x0', 'y0', 'x1', 'y1'].every(
+          (k) => typeof ((r as { box?: Record<string, unknown> }).box ?? {})[k] === 'number',
+        ),
+    )
+  if (typeof o.ticker === 'string') out.ticker = o.ticker
+  if (typeof o.pools === 'number' && Number.isInteger(o.pools) && o.pools >= 0) out.pools = o.pools
+  return out
+}
+
+export type CheckEvent =
+  { phase: 'upload'; fraction: number } | { phase: 'stage'; stage: CheckStage; detail: StageDetail }
 
 export interface ClientOptions {
   pollMs?: number
@@ -189,10 +224,10 @@ export function createClient(baseUrl: string, transport: Transport, options: Cli
       if (!ext) throw new ApiError('unsupported_type')
       if (typeof file.size === 'number' && file.size > MAX_UPLOAD_BYTES) throw new ApiError('too_large')
       let lastStage: CheckStage | null = null
-      const stage = (s: unknown) => {
+      const stage = (s: unknown, d?: unknown) => {
         if (typeof s === 'string' && (CHECK_STAGES as readonly string[]).includes(s) && s !== lastStage) {
           lastStage = s as CheckStage
-          onEvent({ phase: 'stage', stage: lastStage })
+          onEvent({ phase: 'stage', stage: lastStage, detail: readDetail(d) })
         }
       }
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -208,7 +243,7 @@ export function createClient(baseUrl: string, transport: Transport, options: Cli
         const first = parse(r)
         if (r.status !== 202) return validateCheck(first) // a server that answered directly
         if (typeof first.id !== 'string' || first.id === '') throw new ApiError('bad_response', r.status)
-        stage(first.stage)
+        stage(first.stage, first.detail)
         const jobPath = `${base}/v1/checks/${encodeURIComponent(first.id)}`
         const deadline = now() + CHECK_TIMEOUT_MS
         let lost = false
@@ -238,7 +273,7 @@ export function createClient(baseUrl: string, transport: Transport, options: Cli
             continue
           }
           const o = parse(p)
-          if (o.status === 'running') stage(o.stage)
+          if (o.status === 'running') stage(o.stage, o.detail)
           else if (o.status === 'done' && o.result && typeof o.result === 'object')
             return validateCheck(o.result as Record<string, unknown>)
           else if (o.status === 'error' && typeof o.error === 'string' && typeof o.http_status === 'number') {

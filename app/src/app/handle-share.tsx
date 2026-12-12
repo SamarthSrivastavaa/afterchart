@@ -45,14 +45,13 @@ export default function HandleShare() {
     void run({ uri, type: typeFor(image.contentMimeType), size })
   }, [image, uri, isResolving, run])
 
-  useEffect(() => {
-    if (state.phase !== 'done') return
-    // Keep Home under the result. The shared payload is not cleared here: clearing deletes the
-    // cached copy, and a receipt may still publish this image (review, Dec 11). The next share
-    // replaces it. PLACEHOLDER(T22): confirm on the Seeker that the URI stays readable (MERGE.md).
+  // Keep Home under the result. The shared payload is not cleared: clearing deletes the cached
+  // copy, and a receipt may still publish this image (review, Dec 11). The next share replaces it.
+  // PLACEHOLDER(T22): confirm on the Seeker that the URI stays readable (docs/app-device-checklist.md).
+  const finished = (id: string) => {
     router.replace('/')
-    router.push({ pathname: '/check/[id]', params: { id: state.result.id } })
-  }, [state])
+    router.push({ pathname: '/check/[id]', params: { id } })
+  }
 
   const home = () => router.replace('/')
   // useIncomingShare starts unresolved: payloads waiting to be resolved count as loading.
@@ -62,11 +61,12 @@ export default function HandleShare() {
     <Screen>
       {opening ? <ResultSkeleton label="Opening the shared image" /> : null}
       {failed ? <ErrorNotice error={error || image ? SHARE_FAILED : ERRORS.unsupported_type} onHome={home} /> : null}
-      {state.phase !== 'idle' && state.phase !== 'done' ? (
+      {state.phase !== 'idle' ? (
         <CheckingView
           state={state}
           onRetry={state.phase === 'error' ? () => void run(state.file) : undefined}
           onHome={home}
+          onFinished={(r) => finished(r.id)}
         />
       ) : null}
     </Screen>

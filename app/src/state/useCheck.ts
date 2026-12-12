@@ -4,7 +4,7 @@
  * shown that the server did not report.
  */
 import { useCallback, useRef, useState } from 'react'
-import { createClient, type UploadFile } from '../api/client'
+import { createClient, type StageDetail, type UploadFile } from '../api/client'
 import { rnTransport } from '../api/transport'
 import { API_BASE_URL } from '../config/api'
 import { errorView, retryText } from '../logic/errors'
@@ -21,26 +21,28 @@ export function useCheck() {
   const run = useCallback(async (file: UploadFile) => {
     const id = ++runId.current
     let reached: StepKey = 'upload'
+    let detail: StageDetail = {}
     const set = (s: CheckState) => {
       if (runId.current === id) setState(s)
     }
-    set({ phase: 'uploading', fraction: 0 })
+    set({ phase: 'uploading', fraction: 0, file })
     try {
       const result = await client.check(file, (e) => {
         if (e.phase === 'upload') {
           // The upload is complete: the server is reading until it reports a stage.
-          if (e.fraction < 1) set({ phase: 'uploading', fraction: e.fraction })
+          if (e.fraction < 1) set({ phase: 'uploading', fraction: e.fraction, file })
           else {
             reached = 'reading'
-            set({ phase: 'checking', stage: null })
+            set({ phase: 'checking', stage: null, detail, file })
           }
         } else {
           reached = e.stage
-          set({ phase: 'checking', stage: e.stage })
+          detail = { ...detail, ...e.detail }
+          set({ phase: 'checking', stage: e.stage, detail, file })
         }
       })
       rememberResult(result, file)
-      set({ phase: 'done', result, reached })
+      set({ phase: 'done', result, reached, detail, file })
       return result
     } catch (e) {
       set({ phase: 'error', error: errorView(e), retryText: retryText(e), file })

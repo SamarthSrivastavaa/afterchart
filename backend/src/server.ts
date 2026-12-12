@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { CheckError, runCheck, type CheckDeps, type CheckResult, type CheckStage } from './check.ts';
+import { CheckError, runCheck, type CheckDeps, type CheckResult, type CheckStage, type StageDetail } from './check.ts';
 import type { CoinGecko } from './coingecko.ts';
 import { methodVersion, type LoadedMethodConfig } from './config.ts';
 import { createReceipt, diskWriteTest, freeBytes, getCheckById, getReceipt, getReceiptImage, isVerified, setMessageSignature, setTransaction, updateGenesis, type Db, type StoredCheck, type StoredReceipt } from './db.ts';
@@ -214,7 +214,7 @@ export function createApp(deps: AppDeps) {
     if (!imageKind(bytes)) return c.json({ error: 'unsupported_type', message: 'PNG, JPEG or WebP only.' }, 415);
     // Server time starts once the upload is in memory, so it measures the check, not the network.
     const received = now();
-    const run = (onStage?: (s: CheckStage) => void) =>
+    const run = (onStage?: (s: CheckStage, d: StageDetail) => void) =>
       runCheck(bytes, {
         ...deps.check,
         method: deps.check.method ?? deps.method.config,
@@ -230,11 +230,14 @@ export function createApp(deps: AppDeps) {
       sweepJobs();
       if (jobs.size >= MAX_JOBS) return c.json({ error: 'busy', message: 'The server is busy. Try again in a minute.' }, 503);
       const id = `${JOB_PREFIX}${randomUUID()}`;
-      const job: Job = { status: 'running', stage: 'reading', finishedAt: null };
+      const job: Job = { status: 'running', stage: 'reading', detail: {}, finishedAt: null };
       jobs.set(id, job);
       const current = () => jobs.get(id) === job;
-      run((stage) => {
-        if (current()) job.stage = stage;
+      run((stage, detail) => {
+        if (current()) {
+          job.stage = stage;
+          job.detail = detail;
+        }
       }).then(
         (result) => {
           if (current()) jobs.set(id, { status: 'done', result: { ...result, server_ms: now() - received }, finishedAt: now() });
@@ -245,7 +248,7 @@ export function createApp(deps: AppDeps) {
       );
       c.header('Location', `/v1/checks/${id}`);
       c.header('Preference-Applied', 'respond-async');
-      return c.json({ id, status: 'running', stage: job.stage }, 202);
+      return c.json({ id, status: 'running', stage: job.stage, detail: job.detail }, 202);
     }
     try {
       const result = await run();
@@ -260,7 +263,7 @@ export function createApp(deps: AppDeps) {
 
   /** In-progress and recently finished asynchronous checks (memory only: one instance; B7). */
   type Job =
-    | { status: 'running'; stage: CheckStage; finishedAt: null }
+    | { status: 'running'; stage: CheckStage; detail: StageDetail; finishedAt: null }
     | { status: 'done'; result: CheckResult & { server_ms: number }; finishedAt: number }
     | { status: 'error'; error: string; message: string; http_status: number; server_ms: number; finishedAt: number };
   const jobs = new Map<string, Job>();

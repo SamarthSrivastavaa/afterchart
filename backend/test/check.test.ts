@@ -613,10 +613,10 @@ describe('asynchronous checks: POST with Prefer: respond-async, then poll GET /v
     const res = await uploadAsync(app);
     expect(res.status).toBe(202);
     const started = await json(res);
-    expect(started).toEqual({ id: expect.stringMatching(/^j_/), status: 'running', stage: 'reading' });
+    expect(started).toEqual({ id: expect.stringMatching(/^j_/), status: 'running', stage: 'reading', detail: {} });
     expect(res.headers.get('Location')).toBe(`/v1/checks/${started.id}`);
     expect(res.headers.get('Preference-Applied')).toBe('respond-async');
-    expect(await poll(app, started.id)).toEqual({ id: started.id, status: 'running', stage: 'reading' });
+    expect(await poll(app, started.id)).toEqual({ id: started.id, status: 'running', stage: 'reading', detail: {} });
     release();
     const seen: string[] = ['reading'];
     const done = await untilDone(app, started.id, seen);
@@ -733,6 +733,22 @@ describe('pipeline stages (onStage), in the real order', () => {
     }
     return { seen, outcome };
   }
+
+  it('stage details are real values from the pipeline: read regions (coordinates only) and the pool count', async () => {
+    const { db, cg } = setup({ parser: spikeParser() });
+    const method = loadMethodConfig();
+    const details: Array<[CheckStage, Record<string, unknown>]> = [];
+    await runCheck(PNG, {
+      db, cg, vision: ocrWith('TESTSRC PRICE'), cropper: sameBytes, parsers: [spikeParser()],
+      method: { ...method.config, epsilon_level: 0.001 }, methodVersion: 'm', creditFloor: 0, now: () => NOW_MS,
+      onStage: (s, d) => details.push([s, { ...d }]),
+    });
+    const at = (s: CheckStage) => details.find(([x]) => x === s)![1];
+    expect(at('reading')).toEqual({});
+    expect(at('finding_pool')).toHaveProperty('regions'); // the test parser gives no boxes: an empty list
+    expect(at('matching')).toMatchObject({ ticker: 'TEST', pools: 1 });
+    expect(JSON.stringify(details)).not.toMatch(/\$2\.000|100\.0%/); // never the screenshot's text
+  });
 
   it('DATED: reading, finding the pool, matching, measuring after', async () => {
     const r = await stages(spikeParser());

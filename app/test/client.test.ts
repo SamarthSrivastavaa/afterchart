@@ -40,7 +40,7 @@ describe('client.check: upload, then poll the job for the real stage (builder, D
       [
         json(200, { id: 'j_1', status: 'running', stage: 'reading' }),
         json(200, { id: 'j_1', status: 'running', stage: 'finding_pool' }),
-        json(200, { id: 'j_1', status: 'running', stage: 'matching' }),
+        json(200, { id: 'j_1', status: 'running', stage: 'matching', detail: { ticker: 'TWO', pools: 27, junk: 'x' } }),
         json(200, { id: 'j_1', status: 'done', result }),
       ],
     )
@@ -56,9 +56,9 @@ describe('client.check: upload, then poll the job for the real stage (builder, D
     expect(events).toEqual([
       { phase: 'upload', fraction: 0.5 },
       { phase: 'upload', fraction: 1 },
-      { phase: 'stage', stage: 'reading' },
-      { phase: 'stage', stage: 'finding_pool' },
-      { phase: 'stage', stage: 'matching' },
+      { phase: 'stage', stage: 'reading', detail: {} },
+      { phase: 'stage', stage: 'finding_pool', detail: {} },
+      { phase: 'stage', stage: 'matching', detail: { ticker: 'TWO', pools: 27 } },
     ])
   })
 
@@ -165,5 +165,27 @@ describe('client.check: upload, then poll the job for the real stage (builder, D
     await expect(client.check(PNG)).rejects.toMatchObject({ kind: 'bad_response' })
     const noId = scripted([json(202, { status: 'running' })], [])
     await expect(noId.client.check(PNG)).rejects.toMatchObject({ kind: 'bad_response' })
+  })
+})
+
+describe('stage detail from the server is checked before use', () => {
+  it('keeps well-formed regions, image size, ticker and pool count; drops anything else', async () => {
+    const { readDetail } = await import('../src/api/client')
+    expect(readDetail(null)).toEqual({})
+    expect(
+      readDetail({
+        image: { width: 1080, height: 2340 },
+        regions: [{ field: 'price_usd', box: { x0: 1, y0: 2, x1: 3, y1: 4 } }, { field: 'bad', box: { x0: 'a' } }, 7],
+        ticker: 'TWO',
+        pools: 27,
+        text: 'secret',
+      }),
+    ).toEqual({
+      image: { width: 1080, height: 2340 },
+      regions: [{ field: 'price_usd', box: { x0: 1, y0: 2, x1: 3, y1: 4 } }],
+      ticker: 'TWO',
+      pools: 27,
+    })
+    expect(readDetail({ pools: -1, image: { width: 0, height: 5 } })).toEqual({})
   })
 })

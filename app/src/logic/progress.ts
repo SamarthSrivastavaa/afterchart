@@ -3,16 +3,17 @@
  * comes from the upload's progress or the stage the server reports (builder, Dec 11: driven by
  * the real pipeline, never a timer).
  */
-import type { CheckStage, UploadFile } from '../api/client'
+import type { CheckStage, StageDetail, UploadFile } from '../api/client'
 import type { CheckResult } from '../api/types'
 import type { ErrorView } from './errors'
 
 export type CheckState =
   | { phase: 'idle' }
-  | { phase: 'uploading'; fraction: number }
-  | { phase: 'checking'; stage: CheckStage | null }
+  | { phase: 'uploading'; fraction: number; file?: UploadFile }
+  /** `detail`: what the server reported so far (read regions, pool count); `file`: the image being checked. */
+  | { phase: 'checking'; stage: CheckStage | null; detail?: StageDetail; file?: UploadFile }
   /** `reached`: the last step the check actually entered (a check may end before AFTER). */
-  | { phase: 'done'; result: CheckResult; reached: StepKey }
+  | { phase: 'done'; result: CheckResult; reached: StepKey; detail?: StageDetail; file?: UploadFile }
   | { phase: 'error'; error: ErrorView; retryText: string | null; file: UploadFile }
 
 export type StepKey = 'upload' | CheckStage

@@ -42,7 +42,19 @@ export interface CheckDeps {
   /** TEST ONLY (TEST_DATA_TIMEOUT): the CoinGecko deadline passes once OCR is done; stored results are not reused. */
   testDataTimeout?: boolean;
   /** Called as the pipeline enters each stage (the app's progress view polls it; builder, Dec 11). */
-  onStage?: (stage: CheckStage) => void;
+  onStage?: (stage: CheckStage, detail: StageDetail) => void;
+}
+
+/**
+ * What a stage can show while it runs (v3 Checking screen), accumulated: the regions the parser
+ * read (coordinates in the image, never their text) with the image size, then how many pools
+ * share the ticker. Real values from the pipeline, nothing estimated.
+ */
+export interface StageDetail {
+  image?: { width: number; height: number };
+  regions?: Array<{ field: string; box: { x0: number; y0: number; x1: number; y1: number } }>;
+  ticker?: string;
+  pools?: number;
 }
 
 /** Pipeline stages, in order. A check may end before the last one. */
@@ -117,6 +129,15 @@ export function constraintsFrom(x: Extraction): { constraints: Constraints; usab
   for (const [k, v] of Object.entries(changes)) if (v) constraints.changes[k as keyof typeof changes] = v;
   const usable = (level ? 1 : 0) + Object.keys(constraints.changes).length;
   return { constraints, usable };
+}
+
+/** The read fields' boxes (both passes agreeing) and the image size, for the Checking screen. */
+function stageRegions(x: Extraction, pass1: { width: number | null; height: number | null }): StageDetail {
+  const regions: NonNullable<StageDetail['regions']> = [];
+  const keys = ['price_usd', 'market_cap_usd', 'change_m5', 'change_h1', 'change_h6', 'change_h24'] as const;
+  for (const k of keys) if (x[k].status === 'read' && x[k].box) regions.push({ field: k, box: x[k].box! });
+  if (x.ticker.status === 'read' && x.ticker.box) regions.push({ field: 'pair', box: x.ticker.box });
+  return { regions, ...(pass1.width && pass1.height ? { image: { width: pass1.width, height: pass1.height } } : {}) };
 }
 
 /** Malformed or unexpected CoinGecko bodies become a data error, never a 500. */
@@ -219,7 +240,8 @@ function fromStored(row: StoredCheck): CheckResult {
 interface Running {
   promise: Promise<CheckResult>;
   stage: CheckStage | null;
-  listeners: Set<(s: CheckStage) => void>;
+  detail: StageDetail;
+  listeners: Set<(s: CheckStage, d: StageDetail) => void>;
 }
 const inFlight = new WeakMap<Db, Map<string, Running>>();
 
@@ -234,15 +256,16 @@ export async function runCheck(image: Uint8Array, deps: CheckDeps): Promise<Chec
   const pending = running.get(imageSha256);
   if (pending) {
     if (deps.onStage) {
-      if (pending.stage) deps.onStage(pending.stage);
+      if (pending.stage) deps.onStage(pending.stage, pending.detail);
       pending.listeners.add(deps.onStage);
     }
     return { ...(await pending.promise), cached: true };
   }
-  const entry: Running = { promise: undefined as unknown as Promise<CheckResult>, stage: null, listeners: new Set(deps.onStage ? [deps.onStage] : []) };
-  const onStage = (s: CheckStage) => {
+  const entry: Running = { promise: undefined as unknown as Promise<CheckResult>, stage: null, detail: {}, listeners: new Set(deps.onStage ? [deps.onStage] : []) };
+  const onStage = (s: CheckStage, d: StageDetail) => {
     entry.stage = s;
-    for (const l of entry.listeners) l(s);
+    entry.detail = { ...entry.detail, ...d };
+    for (const l of entry.listeners) l(s, entry.detail);
   };
   entry.promise = runFresh(image, imageSha256, { ...deps, onStage }).finally(() => running.delete(imageSha256));
   running.set(imageSha256, entry);
@@ -272,7 +295,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
   let parser: SourceParser | null = null;
 
   let ocr;
-  deps.onStage?.('reading');
+  deps.onStage?.('reading', {});
   try {
     ocr = await twoPassOcr(
       image,
@@ -306,7 +329,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
     else if (usable < deps.method.min_constraints) reason = 'too_few_readable_numbers';
     else {
       const ticker = extraction.ticker.status === 'read' ? extraction.ticker.value : null;
-      deps.onStage?.('finding_pool');
+      deps.onStage?.('finding_pool', stageRegions(extraction, ocr.pass1));
       candidates = await findCandidates(
         deps.cg,
         { ticker, quote: extraction.quote_symbol.status === 'read' ? extraction.quote_symbol.value : null, fragments: extraction.address_fragments.map((f) => f.fragment) },
@@ -315,7 +338,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
       );
       if (candidates.status !== 'ok') reason = candidates.reason;
       else {
-        deps.onStage?.('matching');
+        deps.onStage?.('matching', { ...(ticker ? { ticker } : {}), pools: candidates.candidates.length });
         match = await matchPools(
           candidates.candidates.map((c) => {
             const created = c.createdAt ? Date.parse(c.createdAt) / 1000 : Number.NaN;
@@ -339,7 +362,7 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
         if (state === 'DATED') {
           const w = match.windows[0]!;
           const cand = candidates.candidates.find((c) => c.pool === w.pools[0])!;
-          deps.onStage?.('measuring_after');
+          deps.onStage?.('measuring_after', {});
           try {
             after = await computeAfterFor(deps.cg, w, cand, budget, analysisTime, store);
           } catch (e) {

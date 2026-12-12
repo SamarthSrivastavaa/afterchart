@@ -4,7 +4,7 @@
  */
 import * as ImagePicker from 'expo-image-picker'
 import { router } from 'expo-router'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { normaliseType } from '../api/client'
 import type { CheckResult } from '../api/types'
@@ -60,11 +60,7 @@ function ResultCard({ r, label, onPress }: { r: CheckResult; label: string | nul
 export default function Home() {
   const { state, run, reset } = useCheck()
   const [pickFailed, setPickFailed] = useState(false)
-  const busy = state.phase === 'uploading' || state.phase === 'checking'
-
-  useEffect(() => {
-    if (state.phase === 'done') router.push({ pathname: '/check/[id]', params: { id: state.result.id } })
-  }, [state])
+  const busy = state.phase === 'uploading' || state.phase === 'checking' || state.phase === 'done'
 
   const pick = async () => {
     setPickFailed(false)
@@ -92,6 +88,10 @@ export default function Home() {
           state={state}
           onRetry={state.phase === 'error' ? () => void run(state.file) : undefined}
           onHome={reset}
+          onFinished={(r) => {
+            router.push({ pathname: '/check/[id]', params: { id: r.id } })
+            reset()
+          }}
         />
       </Screen>
     )

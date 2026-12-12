@@ -11,6 +11,7 @@ import { AppText } from '../../ui/AppText'
 import { Card } from '../../ui/Card'
 import { Intro } from '../../ui/Intro'
 import { ResultSkeleton } from '../../ui/Loading'
+import { CheckingView } from '../../ui/CheckingView'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { HowWeKnowView } from '../../ui/HowWeKnowView'
 import { ResultView } from '../../ui/ResultView'
@@ -19,7 +20,14 @@ import { ERRORS } from '../../logic/errors'
 
 /** Every service error the app can show (logic/errors.ts), plus the loading state. */
 const ERROR_KEYS = Object.keys(ERRORS) as (keyof typeof ERRORS)[]
-const EXTRA = ['Intro (full)', 'Intro (short)', 'Loading', ...ERROR_KEYS.map((k) => `Error: ${k}`)]
+const EXTRA = [
+  'Intro (full)',
+  'Intro (short)',
+  'Checking: matching',
+  'Checking: done (DATED)',
+  'Loading',
+  ...ERROR_KEYS.map((k) => `Error: ${k}`),
+]
 
 export default function Gallery() {
   const [pick, setPick] = useState(0)
@@ -86,6 +94,19 @@ export default function Gallery() {
             </Pressable>
           ) : null}
         </>
+      ) : names[pick] === 'Checking: matching' ? (
+        <CheckingView state={{ phase: 'checking', stage: 'matching', detail: { ticker: 'TEST', pools: 3 } }} />
+      ) : names[pick] === 'Checking: done (DATED)' ? (
+        <CheckingView
+          key={replay}
+          state={{
+            phase: 'done',
+            result: GALLERY_STATES[0]!.result,
+            reached: 'measuring_after',
+            detail: { ticker: 'TEST', pools: 1 },
+          }}
+          onFinished={() => setTimeout(() => setReplay((n) => n + 1), 1500)}
+        />
       ) : (names[pick] ?? '').startsWith('Intro') ? (
         <View style={{ height: 640 }}>
           <Intro

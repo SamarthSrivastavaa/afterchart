@@ -107,6 +107,19 @@ const json = async (r: Response) => (await r.json()) as Record<string, any>;
 const dataCalls = (ff: ReturnType<typeof setup>['ff']) => ff.requests.filter((q) => !q.url.pathname.endsWith('/key')).length;
 
 describe('POST /v1/checks end to end', () => {
+  it('DATED: the bundle carries the hero chart series: real closes, the window, at most 200 points (v3)', async () => {
+    const { app } = setup({ parser: spikeParser() });
+    const r = await json(await upload(app));
+    const chart = r.bundle.chart as { points: Array<[number, number]>; window: { start: number; end: number } };
+    expect(r.state).toBe('DATED');
+    expect(chart.points.length).toBeGreaterThan(10);
+    expect(chart.points.length).toBeLessThanOrEqual(200);
+    expect(chart.window.start).toBe(Date.parse(r.windows[0].start) / 1000);
+    expect(chart.points.some(([t, c]: [number, number]) => t === chart.window.start && c === 2)).toBe(true); // the spike's close
+    const cant = await json(await upload(setup({ parser: testParser({ price: '$2.000', m5: '+100.0%' }) }).app));
+    expect(cant.bundle.chart).toBeNull();
+  });
+
   it('DATED: the spike window, AFTER from the same pool, a bundle that re-hashes to its id', async () => {
     const { app, ff } = setup({ parser: spikeParser() });
     const res = await upload(app);

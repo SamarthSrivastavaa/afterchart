@@ -6,10 +6,13 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
 import type { CheckResult } from '../../api/types'
 import { errorView, type ErrorView } from '../../logic/errors'
-import { cachedNote } from '../../logic/result'
+import { cachedNote, receiptAllowed } from '../../logic/result'
 import { SAMPLES } from '../../samples'
 import { recallResult } from '../../state/results'
 import { client } from '../../state/useCheck'
+import { View } from 'react-native'
+import { space } from '../../theme/tokens'
+import { ActionButton } from '../../ui/ActionButton'
 import { AppText } from '../../ui/AppText'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { ResultSkeleton } from '../../ui/Loading'
@@ -38,8 +41,21 @@ export default function CheckScreen() {
   const note = live ? cachedNote(live, offset) : null
   const home = () => (router.canGoBack() ? router.back() : router.replace('/'))
 
+  const howWeKnow = () =>
+    result && router.push({ pathname: '/how/[id]', params: { id: result.id, ...(saved ? { sample: saved.key } : {}) } })
+  const receipt =
+    result && !saved && receiptAllowed(result)
+      ? () => router.push({ pathname: '/receipt/[hash]', params: { hash: result.bundle_hash, check: result.id } })
+      : null
+  const actionBar = result ? (
+    <View style={{ flexDirection: 'row', gap: space.md }}>
+      <ActionButton label="How we know" kind="secondary" flex onPress={() => void howWeKnow()} />
+      {receipt ? <ActionButton label="Create receipt" flex onPress={receipt} /> : null}
+    </View>
+  ) : null
+
   return (
-    <Screen>
+    <Screen footer={actionBar}>
       {loadError ? <ErrorNotice error={loadError} onRetry={retry} onHome={home} /> : null}
       {!result && !loadError ? <ResultSkeleton /> : null}
       {note ? (
@@ -47,24 +63,7 @@ export default function CheckScreen() {
           {note}
         </AppText>
       ) : null}
-      {result ? (
-        <ResultView
-          result={result}
-          offsetMinutes={offset}
-          savedLabel={saved?.label ?? null}
-          actions={{
-            onHowWeKnow: () =>
-              router.push({
-                pathname: '/how/[id]',
-                params: { id: result.id, ...(saved ? { sample: saved.key } : {}) },
-              }),
-            onReceipt: saved
-              ? undefined
-              : () =>
-                  router.push({ pathname: '/receipt/[hash]', params: { hash: result.bundle_hash, check: result.id } }),
-          }}
-        />
-      ) : null}
+      {result ? <ResultView result={result} offsetMinutes={offset} savedLabel={saved?.label ?? null} /> : null}
     </Screen>
   )
 }

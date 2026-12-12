@@ -42,6 +42,35 @@ const W = {
   incomplete: false,
 }
 
+/**
+ * A synthetic price series for the Gallery's DATED example, consistent with its own AFTER numbers
+ * (THEN 2.00, high 2.80 on Dec 6 03:00, low 1.00 on Dec 8 12:00, NOW 1.50). Made up; labelled.
+ */
+export function syntheticChart(): { points: [number, number][]; window: { start: number; end: number } } {
+  const W = Date.UTC(2026, 11, 5, 9, 20) / 1000
+  const knots: [number, number][] = [
+    [Date.UTC(2026, 11, 2) / 1000, 1.2],
+    [Date.UTC(2026, 11, 3, 18) / 1000, 1.55],
+    [Date.UTC(2026, 11, 5, 6) / 1000, 1.7],
+    [W, 2.0],
+    [Date.UTC(2026, 11, 6, 3) / 1000, 2.8],
+    [Date.UTC(2026, 11, 7, 6) / 1000, 1.9],
+    [Date.UTC(2026, 11, 8, 12) / 1000, 1.0],
+    [Date.UTC(2026, 11, 9, 8) / 1000, 1.5],
+  ]
+  const points: [number, number][] = []
+  for (let t = knots[0]![0]; t <= knots.at(-1)![0]; t += 3600) {
+    const i = Math.max(0, knots.findIndex(([k]) => k > t) - 1)
+    const [t0, p0] = knots[i]!
+    const [t1, p1] = knots[i + 1] ?? knots[i]!
+    const f = t1 === t0 ? 0 : (t - t0) / (t1 - t0)
+    points.push([t, Math.round((p0 + (p1 - p0) * f + 0.04 * Math.sin(t / 5400)) * 1000) / 1000])
+  }
+  for (let t = W; t <= W + 120; t += 60) points.push([t, 2])
+  points.sort((a, b) => a[0] - b[0])
+  return { points: points.filter(([t], i) => i === 0 || t !== points[i - 1]![0]), window: { start: W, end: W + 120 } }
+}
+
 export function dated(): CheckResult {
   return {
     id: 'chk-1',

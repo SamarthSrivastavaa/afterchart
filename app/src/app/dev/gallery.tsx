@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Pressable, View } from 'react-native'
 import { GALLERY_STATES } from '../../dev/states'
 import { color, radius, space } from '../../theme/tokens'
+import { ActionButton } from '../../ui/ActionButton'
 import { AppText } from '../../ui/AppText'
 import { Card } from '../../ui/Card'
 import { Intro } from '../../ui/Intro'
@@ -70,12 +71,10 @@ export default function Gallery() {
           {how ? (
             <HowWeKnowView result={g.result} offsetMinutes={330} />
           ) : (
-            <ResultView
-              result={g.result}
-              offsetMinutes={330}
-              savedLabel={null}
-              actions={{ onHowWeKnow: () => setHow(true), onReceipt: () => {} }}
-            />
+            <>
+              <ResultView result={g.result} offsetMinutes={330} savedLabel={null} />
+              <ActionButton label="How we know" kind="secondary" onPress={() => setHow(true)} />
+            </>
           )}
           {how ? (
             <Pressable
@@ -89,7 +88,11 @@ export default function Gallery() {
         </>
       ) : (names[pick] ?? '').startsWith('Intro') ? (
         <View style={{ height: 640 }}>
-          <Intro key={replay} short={names[pick] === 'Intro (short)'} onDone={() => setTimeout(() => setReplay((n) => n + 1), 1500)} />
+          <Intro
+            key={replay}
+            short={names[pick] === 'Intro (short)'}
+            onDone={() => setTimeout(() => setReplay((n) => n + 1), 1500)}
+          />
         </View>
       ) : names[pick] === 'Loading' ? (
         <ResultSkeleton />

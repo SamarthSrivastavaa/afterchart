@@ -227,3 +227,11 @@ export function figuresLayout(values: readonly string[], fontScale: number, widt
   const maxChars = Math.floor((widthDp / 2 - 50) / (20 * fontScale))
   return values.some((v) => v.length > maxChars) ? 'stack' : 'row'
 }
+
+/** The liquidity row in one line (v3); the full account stays behind "Details" (liquidityRow). */
+export function liquiditySummary(l: Liquidity): string {
+  if (!l.available) return 'Not available for this DEX'
+  if (l.events === 0) return 'No LP withdrawals recorded after the window'
+  const plus = l.truncated ? '+' : ''
+  return `${l.truncated ? 'At least ' : ''}${usdCompact(l.withdrawnUsd, l.truncated ? 'down' : 'nearest')} withdrawn in ${l.events}${plus} event${l.events === 1 && !plus ? '' : 's'}`
+}

@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { computeAfter, hoursAfter, parseEventPage, scanRemovals, type AfterResult, type LiquidityResult } from './after.ts';
 import { bundleHash, BUNDLE_VERSION } from './bundle.ts';
 import { findCandidates, type Candidate, type CandidateResult } from './candidates.ts';
+import { buildSeries } from './series.ts';
 import { CheckBudget, creditGuard, type Candle, type CoinGecko, type Timeframe } from './coingecko.ts';
 import type { MethodConfig } from './config.ts';
 import { getCheckByImage, insertCheckOnce, type Db, type StoredCheck } from './db.ts';
@@ -352,6 +353,9 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
     }
   }
 
+  const main = state === 'DATED' ? match?.windows[0] : undefined;
+  const mainStore = main ? store.get(main.pools[0]!) : undefined;
+  const chart = main && mainStore ? buildSeries(mainStore, { start: main.start, end: main.end }, analysisTime) : null;
   const windows = (match?.windows ?? []).map(windowOut);
   const bundle: Record<string, unknown> = {
     version: BUNDLE_VERSION,
@@ -368,6 +372,8 @@ async function runFresh(image: Uint8Array, imageSha256: string, deps: CheckDeps)
     windows,
     evidence,
     after: after ?? null,
+    // The hero chart's series (v3): real closes already fetched, at most 200 points; DATED only.
+    chart: chart ?? null,
     after_error: afterError,
     data_calls: [...budget.dataCalls],
     issuer_pubkey: null,

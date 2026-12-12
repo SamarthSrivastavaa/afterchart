@@ -6,7 +6,7 @@
  */
 import type { CheckResult } from '../api/types'
 import { validateCheck } from '../api/client'
-import { dated } from './synthetic'
+import { dated, syntheticChart } from './synthetic'
 import noTicker from './results/no_ticker.json'
 import tooFew from './results/too_few_readable_numbers.json'
 import tooMany from './results/too_many_tokens.json'
@@ -45,10 +45,15 @@ function datedWithoutAfter(): CheckResult {
   return r
 }
 
+function withChart(r: CheckResult): CheckResult {
+  r.bundle.chart = syntheticChart()
+  return r
+}
+
 const saved = (j: unknown) => validateCheck(j as Record<string, unknown>)
 
 export const GALLERY_STATES: readonly GalleryState[] = [
-  { name: 'DATED', provenance: 'Synthetic example', result: dated() },
+  { name: 'DATED', provenance: 'Synthetic example', result: withChart(dated()) },
   { name: 'DATED, AFTER unavailable', provenance: 'Synthetic example', result: datedWithoutAfter() },
   { name: 'SEVERAL MOMENTS', provenance: 'Synthetic example', result: several() },
   { name: "CAN'T DATE: too many tokens", provenance: 'Saved dev result (S1-01)', result: saved(tooMany) },

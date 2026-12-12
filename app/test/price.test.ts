@@ -16,7 +16,13 @@ describe('one price formatter (v3 must-fix: consistent formats)', () => {
 
   it('parts for a hero number: the whole part, then lighter decimals (any subscript count kept apart)', () => {
     expect(priceParts(0.002119)).toEqual({ sign: '', whole: '$0', point: '.', zeros: null, decimals: '002119' })
-    expect(priceParts(0.00004211)).toEqual({ sign: '', whole: '$0', point: '.', zeros: { lead: '0', count: 4 }, decimals: '4211' })
+    expect(priceParts(0.00004211)).toEqual({
+      sign: '',
+      whole: '$0',
+      point: '.',
+      zeros: { lead: '0', count: 4 },
+      decimals: '4211',
+    })
     expect(priceParts(1.5)).toEqual({ sign: '', whole: '$1', point: '.', zeros: null, decimals: '50' })
     expect(priceParts(42415.11)).toEqual({ sign: '', whole: '$42,415', point: '', zeros: null, decimals: '' })
     for (const v of [0.002119, 0.00004211, 1.5, 42415.11, 0.000000051234, -0.00004211]) {

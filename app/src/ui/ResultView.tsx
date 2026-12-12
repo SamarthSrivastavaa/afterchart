@@ -1,213 +1,297 @@
 /**
- * The Result screen's content (T23): headline first, then the state, the timeline (when and
- * where in the searched history), THEN / NOW / AFTER, and the way to "How we know". Every string
- * comes from resultView() and timelineView(); this file only lays them out (docs/design.md).
+ * The Result screen (v3 §6): the verdict card first (state, one deterministic sentence, UTC once,
+ * local time underneath with the zone, how long ago), then the hero chart of the real series,
+ * then THEN / NOW / change-since tiles, "After" as clean rows, and the liquidity row in one line
+ * with Details. The action bar (How we know, Create receipt, share) is the route's footer.
  */
-import { useWindowDimensions, View } from 'react-native'
+import { LinearGradient } from 'expo-linear-gradient'
+import { useEffect, useState } from 'react'
+import { Pressable, useWindowDimensions, View } from 'react-native'
 import type { CheckResult } from '../api/types'
-import { SUPPORTED_SOURCES } from '../config/sources'
-import { speakPrices, spokenUsd, type OffsetSource } from '../logic/format'
 import { signedChange } from '../logic/change'
-import { figuresLayout, receiptAllowed, resultView, type Row } from '../logic/result'
-import { timelineView } from '../logic/timeline'
-import { space } from '../theme/tokens'
-import { ActionButton } from './ActionButton'
+import { pct, spokenUsd, usd, type OffsetSource } from '../logic/format'
+import { liquidityRow, liquiditySummary } from '../logic/result'
+import { utcShort, verdict } from '../logic/verdict'
+import { reasonText } from '../logic/reasons'
+import { color, radius, space, stateColor } from '../theme/tokens'
 import { AppText } from './AppText'
 import { Attribution } from './Attribution'
 import { Card } from './Card'
 import { Change } from './Change'
-import { Figure } from './Figure'
+import { HeroChart } from './HeroChart'
+import { Price } from './Price'
 import { StateBadge } from './StateBadge'
-import { Timeline } from './Timeline'
+import { phoneZoneName } from './time'
 
-function RowLine({ row }: { row: Row }) {
+/** Re-renders every minute, so "4 days ago" stays live. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000)
+    return () => clearInterval(id)
+  }, [])
+  return now
+}
+
+const GLOW: Record<CheckResult['state'], [string, string]> = {
+  DATED: ['rgba(60,242,201,0.22)', 'rgba(14,165,160,0.02)'],
+  SEVERAL: ['rgba(245,181,68,0.16)', 'rgba(245,181,68,0.01)'],
+  CANT_DATE: ['rgba(142,150,150,0.12)', 'rgba(142,150,150,0.01)'],
+}
+
+function VerdictCard({
+  result,
+  offset,
+  savedLabel,
+}: {
+  result: CheckResult
+  offset: OffsetSource
+  savedLabel: string | null
+}) {
+  const now = useNow()
+  const v = verdict(result, offset, now, phoneZoneName)
+  const x = result.bundle.extraction
+  const pair = x?.ticker.value && x.quote_symbol.value ? `${x.ticker.value} / ${x.quote_symbol.value}` : null
   return (
     <View
-      accessible
-      accessibilityLabel={`${row.label}: ${row.value}${row.note ? `. ${row.note}` : ''}`}
-      style={{ gap: space.xs, paddingVertical: space.xs }}
+      style={{
+        borderRadius: radius.card,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: color.hairline,
+        backgroundColor: color.surface1,
+      }}
     >
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: space.md, flexWrap: 'wrap' }}>
-        <AppText tone="textSecondary" style={{ flexShrink: 1 }}>
-          {row.label}
+      <LinearGradient
+        colors={GLOW[result.state]}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={{ position: 'absolute', inset: 0 }}
+      />
+      <View
+        style={{ padding: space.xxl, gap: space.sm }}
+        accessible
+        accessibilityLabel={[v.badge, v.title, v.local, v.ago, v.detail].filter(Boolean).join('. ')}
+      >
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md }}>
+          <StateBadge state={result.state} />
+          {pair ? (
+            <AppText variant="label" tone="textSecondary" numberOfLines={1} style={{ flexShrink: 1 }}>
+              {pair}
+            </AppText>
+          ) : null}
+        </View>
+        <AppText variant="headline" style={{ marginTop: space.xs }}>
+          {v.title}
         </AppText>
-        <AppText variant="title" figures>
-          {row.value}
-        </AppText>
+        {v.local ? (
+          <AppText tone="textSecondary" figures>
+            {v.local}
+          </AppText>
+        ) : null}
+        {v.ago ? (
+          <AppText variant="caption" tone="accent">
+            {v.ago}
+          </AppText>
+        ) : null}
+        {v.detail ? <AppText tone="textSecondary">{v.detail}</AppText> : null}
+        {savedLabel ? (
+          <AppText variant="caption" tone="textTertiary" style={{ marginTop: space.xs }}>
+            {savedLabel}
+          </AppText>
+        ) : null}
       </View>
-      {row.note ? (
-        <AppText variant="caption" tone="textTertiary">
-          {row.note}
-        </AppText>
-      ) : null}
     </View>
   )
 }
 
-export interface ResultActions {
-  onHowWeKnow: () => void
-  onReceipt?: () => void
-  onRunAgain?: () => void
+function Tile({ label, children, spoken }: { label: string; children: React.ReactNode; spoken: string }) {
+  return (
+    <Card style={{ flex: 1, minWidth: 0, padding: space.lg }} accessible accessibilityLabel={spoken}>
+      <AppText variant="label" tone="textSecondary">
+        {label}
+      </AppText>
+      {children}
+    </Card>
+  )
 }
 
 export function ResultView({
   result,
   offsetMinutes,
   savedLabel,
-  actions,
 }: {
   result: CheckResult
-  /** The phone's offset, as a number or per moment (ui/time.ts phoneOffsetMinutes). */
   offsetMinutes: OffsetSource
   savedLabel: string | null
-  actions: ResultActions
 }) {
-  const v = resultView(result, offsetMinutes, SUPPORTED_SOURCES)
-  const tl = timelineView(result, offsetMinutes)
+  const a = result.state === 'DATED' ? result.bundle.after : null
   const { width, fontScale } = useWindowDimensions()
-  const card = v.afterCard
-  const layout = figuresLayout([v.then?.value ?? '', v.now?.value ?? ''], fontScale, width)
-  const inRow = layout === 'row'
-  const since = v.changeSince !== null ? signedChange(v.changeSince) : null
-  const detail = v.after.filter((r) => r.key === 'period' || r.key === 'liquidity')
+  const stackTiles = width < 360 || fontScale > 1.15
+  const [details, setDetails] = useState(false)
+  const now = useNow()
+  const since = a?.changeSince ?? null
 
   return (
     <View style={{ gap: space.lg }}>
-      <View style={{ gap: space.sm }}>
-        {savedLabel ? (
-          <AppText variant="caption" tone="textSecondary">
-            {savedLabel}
-          </AppText>
-        ) : null}
-        {v.pair ? (
-          <AppText variant="label" tone="textSecondary">
-            {v.pair}
-            {v.source ? ` · ${v.source}` : ''}
-          </AppText>
-        ) : null}
-        <AppText variant="headline" accessibilityRole="header">
-          {v.headline.title}
-        </AppText>
-        {v.headline.lines.map((l, i) => (
-          <AppText key={i} tone="textSecondary" figures>
-            {l}
-          </AppText>
-        ))}
-        <StateBadge state={result.state} />
-      </View>
+      <VerdictCard result={result} offset={offsetMinutes} savedLabel={savedLabel} />
 
-      {v.reason?.next ? (
+      {result.state === 'CANT_DATE' && reasonText(result.reason).next ? (
         <Card>
           <AppText variant="label" tone="textSecondary">
             What to try
           </AppText>
-          <AppText>{v.reason.next}</AppText>
+          <AppText>{reasonText(result.reason).next}</AppText>
         </Card>
       ) : null}
 
-      {tl ? (
+      {result.state === 'SEVERAL' ? (
         <Card>
           <AppText variant="label" tone="textSecondary">
-            Searched history
+            Moments that fit
           </AppText>
-          <Timeline view={tl} />
-        </Card>
-      ) : null}
-
-      {v.then || v.now ? (
-        <View style={{ flexDirection: inRow ? 'row' : 'column', gap: space.md }}>
-          {v.then ? (
-            <Figure
-              label="THEN"
-              value={v.then.value}
-              note={v.then.note}
-              inRow={inRow}
-              spoken={`Price then: ${spokenUsd(v.then.value)}. ${speakPrices(v.then.note ?? '')}`}
-            />
-          ) : null}
-          {v.now ? (
-            <Figure
-              label="NOW"
-              value={v.now.value}
-              note={v.now.note}
-              inRow={inRow}
-              spoken={`Price now: ${spokenUsd(v.now.value)}${since ? `, ${since.spoken} since then` : ''}. ${speakPrices(v.now.note ?? '')}`}
-              extra={
-                v.changeSince !== null ? (
-                  <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: space.xs, flexWrap: 'wrap' }}>
-                    <Change fraction={v.changeSince} />
-                    <AppText variant="caption" tone="textSecondary">
-                      since THEN
-                    </AppText>
-                  </View>
-                ) : null
-              }
-            />
-          ) : null}
-        </View>
-      ) : null}
-
-      {card ? (
-        <Card
-          accessible
-          accessibilityLabel={`After the screenshot. ${[card.highest, card.lowest]
-            .filter((m) => m !== null)
-            .map((m) => `${m.label}: ${signedChange(m.change).spoken}, ${m.when}`)
-            .join('. ')}. ${card.basis}`}
-        >
-          <AppText variant="label" tone="textSecondary">
-            AFTER
-          </AppText>
-          {[card.highest, card.lowest].map((m) =>
-            m ? (
-              <View key={m.label} style={{ gap: space.xs, paddingVertical: space.xs }}>
-                <AppText tone="textSecondary">{m.label}</AppText>
-                <Change fraction={m.change} variant="display" />
-                <AppText variant="caption" tone="textTertiary" figures>
-                  {m.when}
-                </AppText>
-              </View>
-            ) : null,
-          )}
-          <AppText variant="caption" tone="textTertiary">
-            {card.basis}
-          </AppText>
-        </Card>
-      ) : null}
-
-      {v.afterNote ? (
-        <Card>
-          <AppText tone="textSecondary">{v.afterNote}</AppText>
-        </Card>
-      ) : null}
-
-      {detail.length ? (
-        <Card>
-          {detail.map((r) => (
-            <RowLine key={r.key ?? r.label} row={r} />
+          {result.windows.map((w, i) => (
+            <View
+              key={i}
+              style={{
+                flexDirection: 'row',
+                justifyContent: 'space-between',
+                paddingVertical: space.sm,
+                borderTopWidth: i ? 1 : 0,
+                borderTopColor: color.hairline,
+              }}
+            >
+              <AppText figures>{utcShort(Date.parse(w.start), now)}</AppText>
+              <AppText variant="caption" tone={w.weaker_fit ? 'several' : 'textSecondary'}>
+                {w.weaker_fit ? 'widened tolerances' : `${w.width_minutes} min`}
+              </AppText>
+            </View>
           ))}
         </Card>
       ) : null}
 
-      <View style={{ gap: space.sm }}>
-        <ActionButton
-          label="How we know"
-          kind="secondary"
-          onPress={actions.onHowWeKnow}
-          hint="Shows each printed number beside CoinGecko's record"
-        />
-        {actions.onReceipt && receiptAllowed(result) ? (
-          <ActionButton label="Create a receipt" kind="ghost" onPress={actions.onReceipt} />
-        ) : null}
-        {actions.onRunAgain ? <ActionButton label="Run again live" kind="ghost" onPress={actions.onRunAgain} /> : null}
-      </View>
+      {result.state === 'DATED' && result.bundle.chart ? (
+        <Card style={{ padding: space.xl }}>
+          <HeroChart result={result} />
+        </Card>
+      ) : null}
 
-      <View style={{ gap: space.xs }}>
+      {a?.then || a?.now ? (
+        <View style={{ flexDirection: stackTiles ? 'column' : 'row', gap: space.md }}>
+          {a.then ? (
+            <Tile label="THEN" spoken={`Price then: ${spokenUsd(usd(a.then.price))}`}>
+              <Price value={a.then.price} size={22} />
+            </Tile>
+          ) : null}
+          {a.now ? (
+            <Tile label="NOW" spoken={`Price now: ${spokenUsd(usd(a.now.price))}`}>
+              <Price value={a.now.price} size={22} />
+            </Tile>
+          ) : null}
+          {since !== null ? (
+            <Tile label="Since THEN" spoken={`Change since then: ${signedChange(since).spoken}`}>
+              <Change fraction={since} variant="stat" />
+            </Tile>
+          ) : null}
+        </View>
+      ) : null}
+
+      {a && (a.largestRise || a.largestFall) ? (
+        <Card>
+          <AppText variant="label" tone="textSecondary">
+            After
+          </AppText>
+          {a.largestRise ? (
+            <AfterRow
+              label={a.largestRise.change > 0 ? 'Highest close' : 'Never closed above THEN'}
+              change={a.largestRise.change}
+              when={utcShort(a.largestRise.hour * 1000, now)}
+            />
+          ) : null}
+          {a.largestFall ? (
+            <AfterRow
+              label={a.largestFall.change < 0 ? 'Lowest close' : 'Never closed below THEN'}
+              change={a.largestFall.change}
+              when={utcShort(a.largestFall.hour * 1000, now)}
+            />
+          ) : null}
+          <AppText variant="caption" tone="textTertiary">
+            Hourly closes, relative to THEN.
+          </AppText>
+        </Card>
+      ) : null}
+
+      {a ? (
+        <Card>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md }}>
+            <View style={{ flex: 1, gap: space.xs }}>
+              <AppText variant="label" tone="textSecondary">
+                Liquidity after
+              </AppText>
+              <AppText>{liquiditySummary(a.liquidity)}</AppText>
+            </View>
+            {a.liquidity.available ? (
+              <Pressable
+                onPress={() => setDetails((d) => !d)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: details }}
+                style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space.sm }}
+              >
+                <AppText variant="bodyStrong" tone="accent">
+                  {details ? 'Hide' : 'Details'}
+                </AppText>
+              </Pressable>
+            ) : null}
+          </View>
+          {details ? (
+            <AppText variant="caption" tone="textSecondary">
+              {liquidityRow(a.liquidity, 0).note}
+            </AppText>
+          ) : null}
+        </Card>
+      ) : null}
+
+      {result.state === 'DATED' && !a ? (
+        <Card>
+          <AppText tone="textSecondary">What happened next is not available for this result.</AppText>
+        </Card>
+      ) : null}
+
+      <View style={{ gap: space.xs, paddingHorizontal: space.xs }}>
         <Attribution />
-        <AppText variant="caption" tone="textTertiary">
-          {v.analysed}
+        <AppText variant="caption" tone="textTertiary" figures>
+          {`Analysed ${utcShort(Date.parse(result.analysis_time), now)}`}
         </AppText>
       </View>
     </View>
   )
 }
+
+function AfterRow({ label, change, when }: { label: string; change: number; when: string }) {
+  const c = signedChange(change)
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${label}: ${c.spoken}, ${when}`}
+      style={{
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: space.sm,
+        gap: space.md,
+      }}
+    >
+      <View style={{ flex: 1 }}>
+        <AppText variant="bodyStrong">{label}</AppText>
+        <AppText variant="caption" tone="textTertiary" figures>
+          {when}
+        </AppText>
+      </View>
+      <AppText variant="stat" tone={c.tone === 'rise' ? 'rise' : c.tone === 'fall' ? 'fall' : 'textSecondary'}>
+        {`${c.arrow ? `${c.arrow} ` : ''}${pct(change)}`}
+      </AppText>
+    </View>
+  )
+}
+
+export { stateColor }

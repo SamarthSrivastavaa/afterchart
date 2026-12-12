@@ -156,6 +156,8 @@ export interface Bundle {
   /** Absent in bundles made before it was added. */
   evidence?: WindowEvidence[]
   after: After | null
+  /** The hero chart's series (v3; absent in older bundles): real closes, at most 200 points. */
+  chart?: { points: [number, number][]; window: { start: number; end: number } } | null
   after_error: string | null
   data_calls: DataCall[]
   [k: string]: unknown

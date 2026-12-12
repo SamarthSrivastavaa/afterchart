@@ -62,3 +62,13 @@ If all 21 pass, raise `TRUSTED_PROXY_HOPS` by one and repeat. Also add `TRUSTED_
 ## At the freeze (T40)
 
 - At the freeze, Dec 13, 18:00 IST (B4): Settings → **Auto-Deploy: No**. After the freeze, deploy only by manual deploys of the tag.
+
+## Free hosting without a disk (snapshot)
+
+Render's Free instance has no persistent disk. Set these instead of the disk, and `DB_PATH` to any writable path such as `/opt/render/project/src/backend/data/afterchart.db`:
+
+- `SNAPSHOT_GITHUB_REPO=owner/name` of a **private** repo (it can hold receipt images), with a `main` branch that has at least one commit.
+- `SNAPSHOT_GITHUB_TOKEN`: a fine-grained personal access token limited to that one repo, permission "Contents: read and write".
+- Optional `SNAPSHOT_PATH` (default `afterchart-snapshot.db`).
+
+The server restores the last snapshot on start, saves changes within about 30 s, and saves again on SIGTERM. Look for `snapshot: restored N bytes` in the log after a restart. The free instance still sleeps after 15 minutes idle: point a free pinger (for example UptimeRobot, 5 minutes) at `/health`.

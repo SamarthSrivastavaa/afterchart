@@ -4,13 +4,30 @@ import { commitOf, loadEnv, loadMethodConfig } from './config.ts';
 import { getCheckById, openDb } from './db.ts';
 import { assertSharpPinned, assertTessdataPinned, createTesseractOcr, imageCropper, OCR_ENGINE, sharpInfo, tesseractRecognizer } from './ocr.ts';
 import { createSolana } from './receipts.ts';
+import { createSnapshotter, restoreSnapshot } from './snapshot.ts';
 import { createApp } from './server.ts';
 import { PARSERS } from './sources/index.ts';
 
 const env = loadEnv();
 assertSharpPinned(); // the pinned native libvips, never the WebAssembly fallback
 assertTessdataPinned(); // the bundled OCR model, unchanged
+// A host whose disk is wiped on restart (Render free): bring the last snapshot back before opening the database.
+const snapshotCfg =
+  env.SNAPSHOT_GITHUB_REPO && env.SNAPSHOT_GITHUB_TOKEN
+    ? { repo: env.SNAPSHOT_GITHUB_REPO, token: env.SNAPSHOT_GITHUB_TOKEN, path: env.SNAPSHOT_PATH }
+    : null;
+if (snapshotCfg) await restoreSnapshot({ cfg: snapshotCfg, dbPath: env.DB_PATH });
 const db = openDb(env.DB_PATH);
+if (snapshotCfg) {
+  const snapshotter = createSnapshotter({ cfg: snapshotCfg });
+  snapshotter.start(db);
+  // A redeploy sends SIGTERM: save what changed since the last tick before the process ends.
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(sig, () => {
+      void snapshotter.flush(db).finally(() => process.exit(0));
+    });
+  }
+}
 const cg = createCoinGecko({ apiKey: env.COINGECKO_API_KEY, baseUrl: env.COINGECKO_BASE_URL, db });
 const method = loadMethodConfig();
 // tesseract.js with the bundled model: no credentials, no network (Q42).

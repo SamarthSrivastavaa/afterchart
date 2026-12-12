@@ -24,6 +24,10 @@ const EnvSchema = z.object({
   SOLANA_DEVNET_RPC_URL: z.string().url().default('https://api.devnet.solana.com'),
   /** Keyed mainnet RPC for the read-only Genesis Token check. */
   SOLANA_MAINNET_RPC_URL: z.string().url().optional(),
+  /** Snapshot of the database to a PRIVATE GitHub repo (snapshot.ts), for hosts whose disk is wiped on restart. Both or neither. */
+  SNAPSHOT_GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/).optional(),
+  SNAPSHOT_GITHUB_TOKEN: z.string().min(1).optional(),
+  SNAPSHOT_PATH: z.string().min(1).default('afterchart-snapshot.db'),
   /** Check ids of the saved samples served by GET /v1/samples, comma-separated (T25). */
   SAMPLE_CHECK_IDS: z
     .string()
@@ -49,8 +53,12 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     const names = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`Invalid environment: ${names}`);
   }
-  // On Render only /var/data survives deploys; anything else would lose the ledger and cache.
-  if (cleaned.RENDER && !parsed.data.DB_PATH.startsWith('/var/data/')) {
+  if (Boolean(parsed.data.SNAPSHOT_GITHUB_REPO) !== Boolean(parsed.data.SNAPSHOT_GITHUB_TOKEN)) {
+    throw new Error('Invalid environment: SNAPSHOT_GITHUB_REPO, SNAPSHOT_GITHUB_TOKEN (set both or neither)');
+  }
+  const hasSnapshot = Boolean(parsed.data.SNAPSHOT_GITHUB_REPO);
+  // On Render only /var/data survives deploys, unless a snapshot restores the data after a wipe.
+  if (cleaned.RENDER && !hasSnapshot && !parsed.data.DB_PATH.startsWith('/var/data/')) {
     throw new Error('Invalid environment: DB_PATH must be on the persistent disk (/var/data/...) on Render');
   }
   if (parsed.data.TEST_DATA_TIMEOUT && /^method-v/.test(parsed.data.METHOD_TAG)) {

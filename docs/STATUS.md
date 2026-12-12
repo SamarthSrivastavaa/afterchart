@@ -82,10 +82,10 @@ Order follows the brief. Structural screens before the Dec 13 18:00 IST freeze; 
 | design.md, tokens, fonts | done, reviewed | `56b6da8` |
 | Opening intro | done, reviewed | `895ee08` |
 | Result (verdict + Skia hero chart) | done, reviewed, findings fixed | `5b3d67e`, `64aee52`, fixes in the Home commit |
-| Checking (real stages) | done; review is combined with Home's | `e70d5d8` |
-| Home, tab bar, centre sheet | done; review pending | this commit |
-| How we know | not started | — |
-| Share card | not started | — |
+| Checking (real stages) | done, reviewed, 31 findings fixed (with Home) | `e70d5d8`, `067a211` |
+| Home, tab bar, centre sheet | done, reviewed, findings fixed | `06ada30`, `067a211` |
+| How we know (case file) | done, self-reviewed; subagent review waits for the agent limit (resets Dec 15 14:30 IST) | `9a0da8d` |
+| Share card | done, self-reviewed; subagent review waits for the agent limit | this commit |
 | Receipt | not started | — |
 | Onboarding | not started | — |
 | Case files | placeholder tab | — |

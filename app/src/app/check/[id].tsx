@@ -11,8 +11,7 @@ import { SAMPLES } from '../../samples'
 import { recallResult } from '../../state/results'
 import { client } from '../../state/useCheck'
 import Ionicons from '@expo/vector-icons/Ionicons'
-import { Pressable, Share, View } from 'react-native'
-import { verdict } from '../../logic/verdict'
+import { Pressable, View } from 'react-native'
 import { color, radius, space, touch } from '../../theme/tokens'
 import { ActionButton } from '../../ui/ActionButton'
 import { AppText } from '../../ui/AppText'
@@ -20,6 +19,7 @@ import { ErrorNotice } from '../../ui/ErrorNotice'
 import { ResultSkeleton } from '../../ui/Loading'
 import { ResultView } from '../../ui/ResultView'
 import { Screen } from '../../ui/Screen'
+import { ShareSheet } from '../../ui/ShareCard'
 import { phoneOffsetMinutes } from '../../ui/time'
 
 export default function CheckScreen() {
@@ -27,6 +27,7 @@ export default function CheckScreen() {
   const saved = sample ? (SAMPLES.samples.find((x) => x.key === sample) ?? null) : null
   const [result, setResult] = useState<CheckResult | null>(saved?.result ?? recallResult(id))
   const [loadError, setLoadError] = useState<ErrorView | null>(null)
+  const [sharing, setSharing] = useState(false)
 
   const fetchResult = useCallback(() => client.getCheck(id).then(setResult, (e) => setLoadError(errorView(e))), [id])
   const retry = () => {
@@ -49,13 +50,7 @@ export default function CheckScreen() {
     result && !saved && receiptAllowed(result)
       ? () => router.push({ pathname: '/receipt/[hash]', params: { hash: result.bundle_hash, check: result.id } })
       : null
-  const share = () => {
-    if (!result) return
-    const v = verdict(result, 0, Date.now())
-    void Share.share({
-      message: `${v.kicker ? `${v.kicker} ` : ''}${v.title.replace(/\u2060/g, '').replace(/\u00A0/g, ' ')}${v.detail ? `. ${v.detail}` : ''}. Data: CoinGecko. Every chart has an after.`,
-    })
-  }
+  const share = () => setSharing(true)
   const actionBar = result ? (
     <View style={{ gap: space.sm }}>
       <View style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}>
@@ -64,7 +59,7 @@ export default function CheckScreen() {
         <Pressable
           onPress={share}
           accessibilityRole="button"
-          accessibilityLabel="Share result"
+          accessibilityLabel="Share result as an image"
           style={{
             width: touch.primary,
             height: touch.primary,
@@ -96,6 +91,14 @@ export default function CheckScreen() {
         <AppText variant="caption" tone="textTertiary">
           {note}
         </AppText>
+      ) : null}
+      {result ? (
+        <ShareSheet
+          result={result}
+          savedLabel={saved?.label ?? null}
+          open={sharing}
+          onClose={() => setSharing(false)}
+        />
       ) : null}
     </Screen>
   )

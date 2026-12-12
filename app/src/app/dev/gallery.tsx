@@ -14,6 +14,8 @@ import { ResultSkeleton } from '../../ui/Loading'
 import { CheckingView } from '../../ui/CheckingView'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { HowWeKnowView } from '../../ui/HowWeKnowView'
+import { ShareCardView } from '../../ui/ShareCard'
+import { shareCard } from '../../logic/shareCard'
 import { ResultView } from '../../ui/ResultView'
 import { Screen } from '../../ui/Screen'
 import { ERRORS } from '../../logic/errors'
@@ -33,6 +35,7 @@ export default function Gallery() {
   const [pick, setPick] = useState(0)
   const [how, setHow] = useState(false)
   const [replay, setReplay] = useState(0)
+  const [now] = useState(() => Date.now())
   if (!__DEV__)
     return (
       <Screen>
@@ -82,6 +85,14 @@ export default function Gallery() {
             <>
               <ResultView result={g.result} offsetMinutes={330} savedLabel={null} />
               <ActionButton label="How we know" kind="secondary" onPress={() => setHow(true)} />
+              <AppText variant="label" tone="textSecondary">
+                Share card (360×640, shown at 75 %)
+              </AppText>
+              <View style={{ width: 270, height: 480, overflow: 'hidden', borderRadius: radius.card }}>
+                <View style={{ transform: [{ translateX: -45 }, { translateY: -80 }, { scale: 0.75 }] }}>
+                  <ShareCardView result={g.result} model={shareCard(g.result, now, null)} />
+                </View>
+              </View>
             </>
           )}
           {how ? (

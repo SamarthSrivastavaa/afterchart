@@ -409,6 +409,34 @@ export function createApp(deps: AppDeps) {
   });
 
   /** Latest devnet blockhash; with ?pubkey= also the devnet balance for the app's fee check. */
+  /**
+   * "Is this the same file?" Multipart field `image`. Answers only for a published receipt, and
+   * only whether the SHA-256 of these bytes equals the receipt's image_sha256. The bytes are
+   * hashed in memory and dropped; nothing about them is stored or returned.
+   */
+  const matchLimiter = new RateLimiter(30, 3_600_000);
+  const matchBodyLimit = bodyLimit({ maxSize: MAX_IMAGE_BYTES + 64 * 1024, onError: (c) => c.json({ error: 'too_large', message: 'Images up to 8 MB.' }, 413) });
+  app.post('/v1/receipts/:hash/match-image', matchBodyLimit, async (c) => {
+    const wait = matchLimiter.take(ipOf(c), now());
+    if (wait) return c.json({ error: 'rate_limited' }, 429, { 'Retry-After': String(wait) });
+    const r = verifiedReceipt(c.req.param('hash'));
+    if (!r) return notPublished(c);
+    let body: Record<string, unknown>;
+    try {
+      body = await c.req.parseBody();
+    } catch {
+      return c.json({ error: 'bad_request', message: 'Send the image as multipart field "image".' }, 400);
+    }
+    const file = body.image;
+    if (!(file instanceof File)) return c.json({ error: 'bad_request', message: 'Send the image as multipart field "image".' }, 400);
+    if (file.size > MAX_IMAGE_BYTES) return c.json({ error: 'too_large', message: 'Images up to 8 MB.' }, 413);
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (!imageKind(bytes)) return c.json({ error: 'unsupported_type', message: 'PNG, JPEG or WebP only.' }, 415);
+    const bundle = JSON.parse(r.canonicalJson) as { image_sha256?: unknown };
+    const match = typeof bundle.image_sha256 === 'string' && createHash('sha256').update(bytes).digest('hex') === bundle.image_sha256;
+    return c.json({ match });
+  });
+
   app.get('/v1/solana/blockhash', async (c) => {
     const wait = blockhashLimiter.take(ipOf(c), now());
     if (wait) return c.json({ error: 'rate_limited' }, 429, { 'Retry-After': String(wait) });

@@ -302,3 +302,17 @@ describe('where an anchor error leaves the flow', () => {
     expect(anchorErrorOutcome(new ApiError('service_unavailable', 503, null, 'rpc_unavailable'))).toBe('check_again')
   })
 })
+
+describe('seal and same-file wording (T31)', () => {
+  it('claims only what the receipt commits to, and says what it does not show', async () => {
+    const { SAME_FILE_LIMIT, SEAL_NOTE, sameFileOutcome } = await import('../src/logic/receipt')
+    expect(SEAL_NOTE).toMatch(/exact file/)
+    expect(SEAL_NOTE).toMatch(/no later than/)
+    expect(SEAL_NOTE).toMatch(/does not show/)
+    expect(SAME_FILE_LIMIT).toMatch(/identical file/)
+    expect(sameFileOutcome(true).title).toBe('Same file')
+    expect(sameFileOutcome(false).title).toBe('Different file')
+    // A mismatch is never described as a finding about the person or the chart.
+    expect(JSON.stringify(sameFileOutcome(false))).not.toMatch(/edit|alter|tamper|manipulat/i)
+  })
+})

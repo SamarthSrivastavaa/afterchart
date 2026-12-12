@@ -19,6 +19,10 @@ Find when a crypto chart screenshot was taken, and what happened next. *Every ch
 > - Share a screenshot of a token page from [supported apps] → Share → Afterchart.
 > - On an emulator, use the Fake Wallet app for the receipt flow.
 
+## Built during the hackathon
+
+Afterchart is a new project: the first commit is `bd2f52a` on Dec 8, 2026, inside the Long Tail window (Dec 1–15). Every line here was written after that. It started from the official `expo-kit-wallet` template of `npx solana-mobile@latest create`.
+
 ## Problem and core insight
 
 A screenshot carries no trustworthy time: file names, EXIF and file timestamps are easy to change, and Afterchart never reads them. The numbers on screen are different. A price, together with its 5m, 1h, 6h and 24h changes, is a fingerprint that market history either matches at a given minute or does not. Afterchart checks that fingerprint against CoinGecko's on-chain history and reports the time windows where it fits.
@@ -28,6 +32,12 @@ A screenshot carries no trustworthy time: file names, EXIF and file timestamps a
 | Source | Fields used | Notes |
 | --- | --- | --- |
 | DexScreener (mobile web, `Info` tab) | `PRICE USD`; the 5M / 1H / 6H / 24H change row; the pair line (`TICKER / QUOTE`) and the chain line under it | Every number must be read identically by both OCR passes. Prices printed with subscript zeros (`$0.0₄5123`) are refused, not guessed: OCR misreads the subscript digit, so the changes carry the check. A chain other than Solana gives CAN'T DATE "unsupported chain". |
+
+Three things you can do with it:
+
+- **Date** a screenshot someone else posted: when could it have been taken?
+- **Show** what happened after: THEN, NOW and the highs and lows in between.
+- **Seal** your own: sign a receipt for a screenshot you just took, anchor it on Solana, and later show that this exact file existed by then. "Check a file against this receipt" on the receipt screen tells you whether a file is the one a receipt commits to.
 
 Every answer is one of three states:
 
@@ -142,6 +152,7 @@ These numbers come from [N] screenshots captured by the builder in December 2026
 - **Mobile Wallet Adapter:** connect, `signMessages` and `signAndSendTransactions` through `@wallet-ui/react-native-kit`. The app makes no RPC call: the wallet provider's client refuses RPC, and blockhashes and balances come from the backend. Seed Vault approval on the Seeker: [confirm at G4].
 - **Signed-message receipt:** the wallet signs `Afterchart receipt v1 / bundle: {hash} / issued: {time}` with `signMessages`, and the backend verifies the ed25519 signature.
 - **Memo anchor on Solana devnet:** one Memo instruction, `afterchart:v1:{hash}`, signed and sent with `signAndSendTransactions`. This is devnet, a test network. Demo transaction: [explorer link with `?cluster=devnet`].
+- **Seal and verify a file:** the signed bundle includes the screenshot's SHA-256, so a receipt anchored on Solana shows that this exact file existed no later than the transaction. `POST /v1/receipts/{hash}/match-image` answers true or false for a file: the bytes are hashed in memory and dropped. It does not show the chart is true, and a re-sent, cropped or re-screenshotted copy has a different fingerprint.
 - **Genesis Token check:** the backend checks the signer with the official `@solana-mobile/skr-genesis-token` package, reading mainnet. When it passes, the receipt says "Issued by a wallet holding a Seeker Genesis Token (minted once per Seeker device)."
 - **dApp Store readiness:** [listing status; assets in `docs/store/`].
 
@@ -165,6 +176,7 @@ Verify any receipt yourself: `npx tsx scripts/verify-receipt.ts <backend URL> <h
 ## Security, privacy, limitations, known issues
 
 - Keys live only on the backend; the app holds no API key and no RPC URL.
+- A screenshot is sent to the Afterchart backend over HTTPS and read there with tesseract.js; no outside text-recognition service receives it, and only the token and pool names read from it go to CoinGecko, as search terms.
 - Screenshots are processed in memory and dropped; only their SHA-256 is kept, unless a receipt is published with the image. Check records are deleted on Jan 31, 2027 ([privacy policy]([backend URL]/privacy)).
 - The CoinGecko key used by the public backend is available until [Dec 31, 2026].
 - Liquidity events exist only for PumpSwap and Meteora DAMM v2 pools, from May 2026; elsewhere the app says so.

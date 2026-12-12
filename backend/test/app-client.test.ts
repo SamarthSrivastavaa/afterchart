@@ -4,6 +4,7 @@
  * error codes the server sends and what the app maps them to. Also pins the app's reason
  * texts to the backend's reason-code types, so a new code cannot ship without wording.
  */
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { createClient, type RawResponse, type Transport } from '../../app/src/api/client';
 import { SUPPORTED_SOURCES } from '../../app/src/config/sources';
@@ -13,7 +14,7 @@ import type { CandidateReason, RejectionReason } from '../src/candidates.ts';
 import { SPECS } from '../src/sources/index.ts';
 import { createCoinGecko } from '../src/coingecko.ts';
 import { loadMethodConfig } from '../src/config.ts';
-import { putCheck } from '../src/db.ts';
+import { createReceipt, putCheck, setMessageSignature } from '../src/db.ts';
 import type { ReasonCode } from '../src/match.ts';
 import { unavailableCropper } from '../src/ocr.ts';
 import { createApp } from '../src/server.ts';
@@ -21,6 +22,7 @@ import { fakeFetch, manualClock, memDb } from './helpers.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const ADDR = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
+const PNG_SHA = createHash('sha256').update(PNG).digest('hex');
 
 function setup() {
   const clock = manualClock();
@@ -85,6 +87,31 @@ describe("the app's client against the real backend routes", () => {
     await expect(client.blockhash(ADDR)).rejects.toMatchObject({ kind: 'service_unavailable', code: 'solana_unavailable' });
     await expect(client.createReceipt('chk-none', ADDR)).rejects.toMatchObject({ kind: 'not_found' });
     await expect(client.createReceipt(r.id, ADDR, 'aGVsbG8=')).rejects.toMatchObject({ kind: 'bad_request', code: 'image_mismatch' });
+  });
+});
+
+describe('matchImage against the real route', () => {
+  const publish = (db: ReturnType<typeof setup>['db'], sha: string, signed = true) => {
+    const canonical = JSON.stringify({ image_sha256: sha, state: 'DATED' });
+    createReceipt(db, { hash: 'b'.repeat(64), checkId: 'x', canonicalJson: canonical, issuer: ADDR, message: 'm', createdAtMs: 0, image: null });
+    if (signed) setMessageSignature(db, 'b'.repeat(64), 'sig');
+  };
+
+  it('is true for the sealed file, false for any other, and refuses a receipt that is not public', async () => {
+    const { db, client } = setup();
+    publish(db, PNG_SHA, false);
+    await expect(client.matchImage('b'.repeat(64), { uri: 'file://shot.png', type: 'image/png' })).rejects.toMatchObject({ kind: 'not_found' });
+    setMessageSignature(db, 'b'.repeat(64), 'sig');
+    await expect(client.matchImage('b'.repeat(64), { uri: 'file://shot.png', type: 'image/png' })).resolves.toBe(true);
+    const other = setup();
+    publish(other.db, 'c'.repeat(64));
+    await expect(other.client.matchImage('b'.repeat(64), { uri: 'file://shot.png', type: 'image/png' })).resolves.toBe(false);
+  });
+
+  it('refuses other types and oversized files before uploading', async () => {
+    const { client } = setup();
+    await expect(client.matchImage('b'.repeat(64), { uri: 'file://x', type: 'image/heic' })).rejects.toMatchObject({ kind: 'unsupported_type' });
+    await expect(client.matchImage('b'.repeat(64), { uri: 'file://x', type: 'image/png', size: 9 * 1024 * 1024 })).rejects.toMatchObject({ kind: 'too_large' });
   });
 });
 

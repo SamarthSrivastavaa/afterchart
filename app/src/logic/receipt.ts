@@ -18,6 +18,18 @@ export const TRUST_LIMITS = [
 ] as const
 /** The trust line shown above the sign buttons. */
 export const TRUST_LINE = TRUST_LIMITS[0]
+/** What sealing a screenshot shows: its fingerprint is part of the signed bundle. */
+export const SEAL_NOTE =
+  'The receipt includes this screenshot’s fingerprint (SHA-256). Anchored on Solana, it shows this exact file existed no later than the transaction’s time. It does not show that the chart is true.'
+/** Shown with the same-file check. */
+export const SAME_FILE_LIMIT =
+  'Only the identical file matches. A copy re-sent through a messaging app, a crop, or a screenshot of the screenshot has a different fingerprint.'
+/** The answer to the question: is this the file the receipt commits to? */
+export function sameFileOutcome(match: boolean): { title: string; body: string } {
+  return match
+    ? { title: 'Same file', body: 'This file has the fingerprint in the receipt.' }
+    : { title: 'Different file', body: 'This file does not have the fingerprint in the receipt.' }
+}
 export const GENESIS_BADGE_TEXT = 'Issued by a wallet holding a Seeker Genesis Token (minted once per Seeker device).'
 export const DEVNET_NOTE =
   'Anchored on Solana devnet, a test network: it records the receipt publicly, and devnet SOL has no value.'

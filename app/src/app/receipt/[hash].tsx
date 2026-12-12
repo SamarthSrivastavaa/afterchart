@@ -23,7 +23,7 @@ import Animated, {
 } from 'react-native-reanimated'
 import { certificate, type CertificateInput } from '../../logic/certificate'
 import { qrCode } from '../../logic/qr'
-import { DEVNET_NOTE, receiptSteps, TRUST_LIMITS, TRUST_LINE, type ReceiptStage } from '../../logic/receipt'
+import { DEVNET_NOTE, receiptSteps, SEAL_NOTE, TRUST_LIMITS, TRUST_LINE, type ReceiptStage } from '../../logic/receipt'
 import { stageOf, useReceipt } from '../../receipt/useReceipt'
 import { useWalletPort } from '../../receipt/wallet'
 import { recallResult } from '../../state/results'
@@ -33,6 +33,7 @@ import { AppText } from '../../ui/AppText'
 import { Card } from '../../ui/Card'
 import { Mark } from '../../ui/Mark'
 import { Notice } from '../../ui/Notice'
+import { SameFileCard } from '../../ui/SameFileCard'
 import { Screen } from '../../ui/Screen'
 
 /** One step's dot: a check that springs in when the step completes (still under Reduce Motion). */
@@ -386,10 +387,15 @@ export default function Receipt() {
         <CertificateCard input={cert} checkId={check} onOpen={open} pageUrl={r.pageUrl(cert.draft.bundle_hash)} />
       ) : null}
 
+      {cert ? <SameFileCard hash={cert.draft.bundle_hash} /> : null}
+
       {st.step === 'signed' ? (
         <Card style={{ gap: space.md }}>
           <AppText variant="title">Anchor it on Solana (optional)</AppText>
           <AppText tone="textSecondary">One memo transaction holding the hash.</AppText>
+          <AppText variant="caption" tone="textSecondary">
+            {SEAL_NOTE}
+          </AppText>
           <AppText variant="caption" tone="textTertiary">
             {DEVNET_NOTE}
           </AppText>

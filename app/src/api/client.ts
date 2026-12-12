@@ -341,6 +341,26 @@ export function createClient(baseUrl: string, transport: Transport, options: Cli
       return o as unknown as Blockhash
     },
 
+    /**
+     * POST /v1/receipts/{hash}/match-image: is this file the exact image the receipt commits to?
+     * The server hashes the bytes in memory and answers only true or false.
+     */
+    async matchImage(hash: string, file: UploadFile): Promise<boolean> {
+      const ext = ACCEPTED_TYPES[file.type]
+      if (!ext) throw new ApiError('unsupported_type')
+      if (typeof file.size === 'number' && file.size > MAX_UPLOAD_BYTES) throw new ApiError('too_large')
+      const r = await transport.upload(
+        `${base}/v1/receipts/${encodeURIComponent(hash)}/match-image`,
+        'image',
+        { uri: file.uri, type: file.type, name: `image.${ext}` },
+        () => {},
+        CHECK_TIMEOUT_MS,
+      )
+      const o = parse(r)
+      if (typeof o.match !== 'boolean') throw new ApiError('bad_response', r.status)
+      return o.match
+    },
+
     receiptPageUrl: (hash: string) => `${base}/r/${hash}`,
   }
 }

@@ -19,7 +19,7 @@ const PAGES: { art: GlassKind; title: string; body: string }[] = [
   {
     art: 'share',
     title: 'Share a chart screenshot',
-    body: 'From Telegram, X or your gallery. Afterchart reads the price and the changes printed on it.',
+    body: 'From Telegram, X or your gallery. Afterchart reads the price and the changes printed on it. The screenshot is sent to our server to be read, then dropped; only its fingerprint is kept.',
   },
   {
     art: 'match',
@@ -29,7 +29,7 @@ const PAGES: { art: GlassKind; title: string; body: string }[] = [
   {
     art: 'after',
     title: 'See what came after',
-    body: 'THEN, NOW and the highs and lows in between, from the same record. Every chart has an after.',
+    body: 'THEN, NOW and the highs and lows in between, from the same record. Sign a receipt for your own chart, and you can show later that this exact file existed by then. Every chart has an after.',
   },
 ]
 

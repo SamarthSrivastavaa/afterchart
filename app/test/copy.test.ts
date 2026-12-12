@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ERRORS } from '../src/logic/errors'
 import { REASONS, REJECTIONS } from '../src/logic/reasons'
-import { RECEIPT_ERRORS, TRUST_LIMITS } from '../src/logic/receipt'
+import { RECEIPT_ERRORS, SAME_FILE_LIMIT, SEAL_NOTE, sameFileOutcome, TRUST_LIMITS } from '../src/logic/receipt'
 
 const BANNED = /\b(fake|scam|rug|larp)\b/i
 
@@ -26,6 +26,9 @@ describe('copy rules (docs/design.md, CLAUDE.md wording)', () => {
       ...Object.values(REJECTIONS),
       ...Object.values(RECEIPT_ERRORS),
       ...TRUST_LIMITS,
+      SEAL_NOTE,
+      SAME_FILE_LIMIT,
+      ...[true, false].flatMap((m) => Object.values(sameFileOutcome(m))),
     ]
     for (const t of all) {
       expect(t).not.toContain('!')

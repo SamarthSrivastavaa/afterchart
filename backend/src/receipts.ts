@@ -275,6 +275,7 @@ ${signed}${tx}${badge}
 
 export const PRIVACY_TEXT = `Afterchart privacy policy
 
+- A screenshot you check is sent to the Afterchart server over HTTPS and read there; no outside text-recognition service receives it. The token and pool names read from it are sent to CoinGecko as search terms, never the image.
 - Screenshots are processed in memory and dropped. Only their SHA-256 hash is kept, unless you publish a receipt with "include image" on.
 - Logs never contain images or the text read from them.
 - Check records (without images) are deleted on Jan 31, 2027.

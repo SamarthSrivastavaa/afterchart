@@ -397,3 +397,51 @@ describe('scripts/verify-receipt (T33)', () => {
     expect(fails(v)).toEqual([expect.stringMatching(/^FAIL bundle download \(HTTP 404/)]);
   });
 });
+
+describe('POST /v1/receipts/:hash/match-image (is this the same file?)', () => {
+  const upload = (s: ReturnType<typeof setup>, hash: string, bytes: Uint8Array | null, ip = '203.0.113.9') => {
+    const form = new FormData();
+    if (bytes) form.set('image', new File([bytes as Uint8Array<ArrayBuffer>], 'x.png', { type: 'image/png' }));
+    return s.app.request(`/v1/receipts/${hash}/match-image`, { method: 'POST', body: form, headers: { 'x-forwarded-for': ip } });
+  };
+  const published = async (s: ReturnType<typeof setup>) => {
+    const r = await s.create();
+    await s.post(`/v1/receipts/${r.bundle_hash}/message-signature`, { signature: issuer.sign(r.message!) });
+    return r.bundle_hash!;
+  };
+
+  it('says whether the bytes are the checked image, and returns nothing else about it', async () => {
+    const s = setup();
+    const hash = await published(s);
+    const same = await upload(s, hash, IMAGE);
+    expect(same.status).toBe(200);
+    expect(await same.json()).toEqual({ match: true });
+    const changed = new Uint8Array([...IMAGE.slice(0, -1), 99]);
+    expect(await (await upload(s, hash, changed)).json()).toEqual({ match: false });
+  });
+
+  it('answers only for a published receipt', async () => {
+    const s = setup();
+    const r = await s.create(); // created, not signed: not public
+    expect((await upload(s, r.bundle_hash!, IMAGE)).status).toBe(404);
+    expect((await upload(s, 'a'.repeat(64), IMAGE)).status).toBe(404);
+  });
+
+  it('refuses a missing file, a non-image and an oversized body; keeps nothing', async () => {
+    const s = setup();
+    const hash = await published(s);
+    expect((await upload(s, hash, null)).status).toBe(400);
+    expect((await upload(s, hash, new Uint8Array([1, 2, 3, 4]))).status).toBe(415);
+    const big = new Uint8Array(9 * 1024 * 1024);
+    big.set(IMAGE);
+    expect((await upload(s, hash, big)).status).toBe(413);
+    expect(s.db.prepare('SELECT count(*) FROM receipt_images').pluck().get()).toBe(0);
+  });
+
+  it('is rate limited per network', async () => {
+    const s = setup();
+    const hash = await published(s);
+    for (let i = 0; i < 30; i++) expect((await upload(s, hash, IMAGE, '198.51.100.77')).status).toBe(200);
+    expect((await upload(s, hash, IMAGE, '198.51.100.77')).status).toBe(429);
+  });
+});

@@ -86,12 +86,12 @@ Order follows the brief. Structural screens before the Dec 13 18:00 IST freeze; 
 | Home, tab bar, centre sheet | done, reviewed, findings fixed | `06ada30`, `067a211` |
 | How we know (case file) | done, self-reviewed; subagent review waits for the agent limit (resets Dec 15 14:30 IST) | `9a0da8d` |
 | Share card | done, self-reviewed; subagent review waits for the agent limit | `94a4d81` |
-| Receipt | done except the QR (needs a dependency answer); self-reviewed | `700f506` |
+| Receipt | done, QR included; self-reviewed | `700f506`, this commit |
 | Onboarding | done, self-reviewed ("Try a sample" needs saved samples, PLACEHOLDER(T25)) | `a23d95f` |
 | Case files | done (on-device, results only), self-reviewed | `4ef2aa9` |
 | Method | done; benchmark card pending T42 (no numbers until published) | `ae17961` |
 | Settings | done (live server status needs API_BASE_URL, PLACEHOLDER(T07)) | `9e91207` |
 | States (lit illustrations) | done | `c102dea` |
-| Icon and splash export | done (code-drawn, every Android size) | this commit |
+| Icon and splash export | done (code-drawn, every Android size) | `77e5afd` |
 
 New native modules (Skia, Reanimated, haptics, media library, linear gradient, fonts) need `npm ci` and a dev-client rebuild on the builder's machine.

@@ -6,13 +6,14 @@
  *   when it was issued, the wallet, then the devnet transaction with its explorer link.
  * "Sign receipt" costs nothing (signMessages); anchoring is optional (one devnet memo
  * transaction). "Verified" and the Genesis badge appear only after the server's checks.
- * PLACEHOLDER(v3-QR): the certificate's QR code waits for the builder's answer on a QR dependency.
+ * The certificate carries a QR of the receipt page's address (logic/qr.ts; `qr` approved Dec 12).
  */
 import { LinearGradient } from 'expo-linear-gradient'
 import { router, useLocalSearchParams } from 'expo-router'
 import { Spinner } from 'heroui-native'
 import { useEffect, useState } from 'react'
 import { Linking, Switch, View } from 'react-native'
+import Svg, { Path } from 'react-native-svg'
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -21,6 +22,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated'
 import { certificate, type CertificateInput } from '../../logic/certificate'
+import { qrCode } from '../../logic/qr'
 import { DEVNET_NOTE, receiptSteps, TRUST_LIMITS, TRUST_LINE, type ReceiptStage } from '../../logic/receipt'
 import { stageOf, useReceipt } from '../../receipt/useReceipt'
 import { useWalletPort } from '../../receipt/wallet'
@@ -129,16 +131,41 @@ function Stepper({ stage }: { stage: ReceiptStage }) {
   )
 }
 
+/** The receipt page as a QR: dark on white with a 4-module quiet zone, so any scanner reads it. */
+function ReceiptQr({ url }: { url: string }) {
+  const q = qrCode(url)
+  const quiet = 4
+  const side = q.size + quiet * 2
+  return (
+    <View style={{ alignItems: 'center', gap: space.sm }}>
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel="QR code of the receipt page address"
+        style={{ backgroundColor: '#FFFFFF', borderRadius: radius.chip, padding: 4 }}
+      >
+        <Svg width={176} height={176} viewBox={`${-quiet} ${-quiet} ${side} ${side}`}>
+          <Path d={q.path} fill="#000000" />
+        </Svg>
+      </View>
+      <AppText variant="caption" tone="textSecondary" style={{ textAlign: 'center' }}>
+        Scan to open the receipt page
+      </AppText>
+    </View>
+  )
+}
+
 function CertificateCard({
   input,
   checkId,
   onOpen,
-  onPage,
+  pageUrl,
 }: {
   input: CertificateInput
   checkId: string
   onOpen: (url: string) => void
-  onPage: () => void
+  /** The public receipt page, opened by the button and encoded in the QR. */
+  pageUrl: string
 }) {
   const [now] = useState(() => Date.now())
   const c = certificate(input, recallResult(checkId), now)
@@ -222,8 +249,9 @@ function CertificateCard({
             <AppText variant="caption">{c.genesis}</AppText>
           </View>
         ) : null}
+        <ReceiptQr url={pageUrl} />
         <View style={{ gap: space.sm }}>
-          <ActionButton label="Open the receipt page" kind="secondary" onPress={onPage} />
+          <ActionButton label="Open the receipt page" kind="secondary" onPress={() => onOpen(pageUrl)} />
           {c.explorer ? (
             <ActionButton label="View on the devnet explorer" kind="ghost" onPress={() => onOpen(c.explorer!)} />
           ) : null}
@@ -355,12 +383,7 @@ export default function Receipt() {
       ) : null}
 
       {cert ? (
-        <CertificateCard
-          input={cert}
-          checkId={check}
-          onOpen={open}
-          onPage={() => open(r.pageUrl(cert.draft.bundle_hash))}
-        />
+        <CertificateCard input={cert} checkId={check} onOpen={open} pageUrl={r.pageUrl(cert.draft.bundle_hash)} />
       ) : null}
 
       {st.step === 'signed' ? (

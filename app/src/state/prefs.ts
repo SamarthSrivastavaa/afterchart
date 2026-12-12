@@ -11,6 +11,8 @@ export const prefs = {
   markIntroSeen: () => store.set('intro.seen', true),
   onboardingSeen: () => store.getBoolean('onboarding.seen') === true,
   markOnboardingSeen: () => store.set('onboarding.seen', true),
+  /** Settings → "Show the onboarding again". */
+  resetOnboarding: () => store.remove('onboarding.seen'),
   /** Settings → "Replay the intro". */
   resetIntro: () => {
     store.remove('intro.seen')

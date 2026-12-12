@@ -40,7 +40,12 @@ describe('client.check: upload, then poll the job for the real stage (builder, D
       [
         json(200, { id: 'j_1', status: 'running', stage: 'reading' }),
         json(200, { id: 'j_1', status: 'running', stage: 'finding_pool' }),
-        json(200, { id: 'j_1', status: 'running', stage: 'matching', detail: { named: 27, pools: 3, ticker: 'TWO', junk: 'x' } }),
+        json(200, {
+          id: 'j_1',
+          status: 'running',
+          stage: 'matching',
+          detail: { named: 27, pools: 3, ticker: 'TWO', junk: 'x' },
+        }),
         json(200, { id: 'j_1', status: 'done', result }),
       ],
     )
@@ -188,5 +193,18 @@ describe('stage detail from the server is checked before use', () => {
       pools: 3,
     })
     expect(readDetail({ pools: -1, named: 1.5, image: { width: 0, height: 5 } })).toEqual({})
+  })
+})
+
+describe('server status (Settings)', () => {
+  it('reads /health: up, with the method version it runs; anything else is not up', async () => {
+    const up = scripted(
+      [],
+      [json(200, { status: 'ok', method_version: 'method-v1.0.0+config.abc', commit: 'abc1234' })],
+    )
+    expect(await up.client.health()).toEqual({ up: true, methodVersion: 'method-v1.0.0+config.abc', commit: 'abc1234' })
+    expect(up.calls[0]).toEqual({ kind: 'get', url: 'https://api.test/health' })
+    const odd = scripted([], [json(200, { status: 'degraded' })])
+    expect(await odd.client.health()).toEqual({ up: false, methodVersion: null, commit: null })
   })
 })

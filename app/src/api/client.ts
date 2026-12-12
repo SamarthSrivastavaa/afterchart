@@ -287,6 +287,14 @@ export function createClient(baseUrl: string, transport: Transport, options: Cli
       throw new ApiError('service_unavailable', 410, null, 'check_lost')
     },
 
+    /** GET /health: whether the service is up, and the method version and commit it runs (Settings). */
+    async health(): Promise<{ up: boolean; methodVersion: string | null; commit: string | null }> {
+      const o = await get('/health')
+      const str = (v: unknown) => (typeof v === 'string' && v ? v : null)
+      const up = o.status === 'ok'
+      return { up, methodVersion: up ? str(o.method_version) : null, commit: up ? str(o.commit) : null }
+    },
+
     async getCheck(id: string): Promise<CheckResult> {
       return validateCheck(await get(`/v1/checks/${encodeURIComponent(id)}`))
     },

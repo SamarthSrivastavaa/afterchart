@@ -89,8 +89,8 @@ Order follows the brief. Structural screens before the Dec 13 18:00 IST freeze; 
 | Receipt | done except the QR (needs a dependency answer); self-reviewed | `700f506` |
 | Onboarding | done, self-reviewed ("Try a sample" needs saved samples, PLACEHOLDER(T25)) | `a23d95f` |
 | Case files | done (on-device, results only), self-reviewed | `4ef2aa9` |
-| Method | done; benchmark card pending T42 (no numbers until published) | this commit |
-| Settings | placeholder tab (replay intro) | — |
+| Method | done; benchmark card pending T42 (no numbers until published) | `ae17961` |
+| Settings | done (live server status needs API_BASE_URL, PLACEHOLDER(T07)) | this commit |
 | States (lit illustrations) | not started | — |
 | Icon and splash export | not started | — |
 

@@ -20,6 +20,7 @@ import { Attribution } from './Attribution'
 import { Card } from './Card'
 import { Change } from './Change'
 import { HeroChart } from './HeroChart'
+import { GlassArt } from './GlassArt'
 import { Price } from './Price'
 import { StateBadge } from './StateBadge'
 import { phoneZoneName } from './time'
@@ -147,7 +148,10 @@ export function ResultView({
       <VerdictCard result={result} offset={offsetMinutes} savedLabel={savedLabel} />
 
       {result.state === 'CANT_DATE' && reasonText(result.reason).next ? (
-        <Card>
+        <Card style={{ gap: space.md }}>
+          <View style={{ alignItems: 'center' }}>
+            <GlassArt kind="empty" width={Math.min(300, width - space.lg * 2 - space.xl * 2)} height={120} />
+          </View>
           <AppText variant="label" tone="textSecondary">
             What to try
           </AppText>

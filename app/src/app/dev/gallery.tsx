@@ -8,6 +8,7 @@ import { GALLERY_STATES } from '../../dev/states'
 import { color, radius, space } from '../../theme/tokens'
 import { AppText } from '../../ui/AppText'
 import { Card } from '../../ui/Card'
+import { Intro } from '../../ui/Intro'
 import { ResultSkeleton } from '../../ui/Loading'
 import { ErrorNotice } from '../../ui/ErrorNotice'
 import { HowWeKnowView } from '../../ui/HowWeKnowView'
@@ -17,11 +18,12 @@ import { ERRORS } from '../../logic/errors'
 
 /** Every service error the app can show (logic/errors.ts), plus the loading state. */
 const ERROR_KEYS = Object.keys(ERRORS) as (keyof typeof ERRORS)[]
-const EXTRA = ['Loading', ...ERROR_KEYS.map((k) => `Error: ${k}`)]
+const EXTRA = ['Intro (full)', 'Intro (short)', 'Loading', ...ERROR_KEYS.map((k) => `Error: ${k}`)]
 
 export default function Gallery() {
   const [pick, setPick] = useState(0)
   const [how, setHow] = useState(false)
+  const [replay, setReplay] = useState(0)
   if (!__DEV__)
     return (
       <Screen>
@@ -85,6 +87,10 @@ export default function Gallery() {
             </Pressable>
           ) : null}
         </>
+      ) : (names[pick] ?? '').startsWith('Intro') ? (
+        <View style={{ height: 640 }}>
+          <Intro key={replay} short={names[pick] === 'Intro (short)'} onDone={() => setTimeout(() => setReplay((n) => n + 1), 1500)} />
+        </View>
       ) : names[pick] === 'Loading' ? (
         <ResultSkeleton />
       ) : (

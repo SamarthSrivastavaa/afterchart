@@ -10,7 +10,7 @@
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],
-      "package": "com.anonymous.app",
+      "package": "com.afterchart.app",
       "predictiveBackGestureEnabled": false
     },
     "experiments": {

@@ -418,11 +418,12 @@ const SYMBOL_CHARS = /^[\p{L}\p{N}$._-]{1,32}$/u;
 const isSymbol = (s: string) => SYMBOL_CHARS.test(s) && /\p{L}/u.test(s);
 
 /**
- * An icon as OCR reads it: one or two of the bracket and symbol glyphs icons are read as
- * (S1-01: `[©`, `©`, `¢`), never a letter, digit, letter-like symbol (`Ⓘ`) or other
- * punctuation (`!` `.` may be a letter split off), and no wider than it is tall.
+ * An icon as OCR reads it: one to three of the bracket and symbol glyphs icons are read as
+ * (S1-01: `[©`, `©`, `¢`; Dec 14 153609 pass 2: `([)`), never a letter, digit, letter-like
+ * symbol (`Ⓘ`) or other punctuation (`!` `.` may be a letter split off), and no wider than it
+ * is tall.
  */
-const ICON_TEXT = /^[[\](){}|©®¢]{1,2}$/u;
+const ICON_TEXT = /^[[\](){}|©®¢]{1,3}$/u;
 const isIcon = (g: Group, sep: string) => g.text !== null && ICON_TEXT.test(g.text) && !g.text.includes(sep) && g.box.x1 - g.box.x0 <= height(g.box);
 
 /**
@@ -431,6 +432,18 @@ const isIcon = (g: Group, sep: string) => g.text !== null && ICON_TEXT.test(g.te
  * read `i5`). It ends in a digit and a unit, so it cannot be a quote's letters split off.
  */
 const AGE_BADGE = /^.{0,2}\d{1,3}(?:m|h|d|mo|y)$/u;
+/**
+ * The same badge with its digits misread as letters (`6h` read `veh`, `10h` read `woh`, Dec 14
+ * 153609 and 153622): two or three characters ending in a unit. Accepted only right before the
+ * flame and rank (`©` `#8`), where nothing of the quote can be.
+ */
+const AGE_BADGE_LOOSE = /^\S{1,2}(?:m|h|d|y)$|^\S{1,2}mo$/u;
+/**
+ * The copy icon read into the ticker's word (`SI-01©`, Dec 14 153622): the word ends in `©`,
+ * `®` or `¢`, after at most one `[` or `(`. A bare bracket or `|` is not split off: it can be a
+ * letter (`l`, `I`, `C`, `J`).
+ */
+const GLUED_ICON = /^(.+?)([[(]?[©®¢])$/u;
 
 interface PairRead {
   ticker: string;
@@ -452,14 +465,28 @@ function findPairs(r: OcrResult, sep: string, icons = false): PairRead[] {
   // `icons`: exactly one icon between a symbol and the separator, each gap within the ticker's
   // height, is set aside (the copy button). Two glyphs there, or one read with a letter, stay.
   const skipped = new Map<Group, Group>(); // the group after the icon -> the icon
+  // `icons`: the copy icon read into the ticker's own word is split off when the separator
+  // follows within the ticker's height (its box still spans the icon, so crowding is unchanged).
+  const glued = new Map<Group, string>(); // the ticker group without the icon -> its text as read
   if (icons) {
+    for (let i = 0; i + 1 < all.length; i++) {
+      const [g, n] = [all[i]!, all[i + 1]!];
+      const m = g.text === null ? null : GLUED_ICON.exec(g.text);
+      if (!m || !isSymbol(m[1]!) || !n.text?.startsWith(sep)) continue;
+      const gap = n.box.x0 - g.box.x1;
+      if (!sameLine(g.box, n.box) || gap < -0.25 * height(g.box) || gap > height(g.box)) continue;
+      const split: Group = { ...g, text: m[1]! };
+      glued.set(split, g.text!);
+      all[i] = split;
+    }
     for (let i = 1; i + 1 < all.length; i++) {
       const [l, g, n] = [all[i - 1]!, all[i]!, all[i + 1]!];
       const h = height(l.box);
       const fits = (a: Box, b: Box, overlap = 0.25) => sameLine(a, b) && b.x0 - a.x1 >= -overlap * h && b.x0 - a.x1 <= h;
-      // OCR may draw the ticker's box into the icon (OGDOGE, Dec 14: 23 px, h = 34): up to one text
-      // height of overlap, as long as the icon starts past the ticker's middle and ends past its box.
-      const intoIcon = (a: Box, b: Box) => fits(a, b, 1) && b.x0 > (a.x0 + a.x1) / 2 && b.x1 > a.x1;
+      // OCR may draw the ticker's box into the icon (OGDOGE, Dec 14: 23 px, h = 34), or to the
+      // icon's end (GLOOSH pass 2, Dec 14 153558): up to one text height of overlap, as long as the
+      // icon starts past the ticker's middle and does not end inside the ticker's box.
+      const intoIcon = (a: Box, b: Box) => fits(a, b, 1) && b.x0 > (a.x0 + a.x1) / 2 && b.x1 >= a.x1;
       if (isIcon(g, sep) && l.text !== null && isSymbol(l.text) && n.text?.startsWith(sep) && intoIcon(l.box, g.box) && fits(g.box, n.box)) skipped.set(n, g);
     }
   }
@@ -482,7 +509,7 @@ function findPairs(r: OcrResult, sep: string, icons = false): PairRead[] {
       };
       if (!run.every(gapOk)) break;
       const text = run.map((g) => g.text).join(' ');
-      const raw = run.map((g) => (skipped.has(g) ? `${skipped.get(g)!.text} ${g.text}` : g.text)).join(' ');
+      const raw = run.map((g) => (skipped.has(g) ? `${skipped.get(g)!.text} ${g.text}` : (glued.get(g) ?? g.text))).join(' ');
       const m = re.exec(text);
       if (!m) continue;
       const [, ticker, quote] = m as unknown as [string, string, string];
@@ -498,10 +525,16 @@ function findPairs(r: OcrResult, sep: string, icons = false): PairRead[] {
         // The pool-age badge (sprout + `13h`, Dec 14 captures): read `13h`, `w13h`, `¥i5h`.
         // Its text can be null (digits with unaccounted ink): use the words, as for the rank below.
         if (AGE_BADGE.test(o.text ?? o.words.map((w) => w.text).join(''))) return true;
-        const next = groups.find((n) => n !== o && sameLine(n.box, o.box) && n.box.x0 >= o.box.x1 && n.box.x0 - o.box.x1 <= height(o.box));
+        const after = (x: Group) => groups.find((n) => n !== x && sameLine(n.box, x.box) && n.box.x0 >= x.box.x1 && n.box.x0 - x.box.x1 <= height(x.box));
         // The rank's group text can be null (its small digits are not set low): use the words.
-        const rank = next ? next.words.map((w) => w.text).join('') : '';
-        return o.text !== null && /^\P{L}$/u.test(o.text) && (/^#\d+$/.test(rank) || AGE_BADGE.test(rank));
+        const wordsOf = (x: Group | undefined) => (x ? x.words.map((w) => w.text).join('') : '');
+        const isRank = (x: Group | undefined) => /^#\d+$/.test(wordsOf(x));
+        const flame = (x: Group | undefined) => x !== undefined && x.text !== null && /^\P{L}$/u.test(x.text);
+        const next = after(o);
+        const ageLoose = AGE_BADGE_LOOSE.test(o.text ?? wordsOf(o));
+        // A misread age badge: the rank right after it, or the flame and then the rank.
+        if (ageLoose && (isRank(next) || (flame(next) && isRank(after(next!))))) return true;
+        return flame(o) && (isRank(next) || AGE_BADGE.test(wordsOf(next)));
       };
       const crowded = groups.some((o) => {
         const r = Math.max(h, height(o.box));

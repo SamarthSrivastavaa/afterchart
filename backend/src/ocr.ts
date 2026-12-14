@@ -449,6 +449,19 @@ export const unavailableCropper: Cropper = {
   },
 };
 
+/**
+ * The pass-2 scale for a header box: HEADER_SCALE, or 2 when the scaled crop would be more than
+ * OCR_MAX_PIXELS (a box that includes the pair line above the banner: 1080 × 1037 px, 10.08 MP at
+ * 3×, Dec 14 capture 153558); null when 2× is too large too. Sized as the croppers round the
+ * box (floored start, ceiled end), so the result never exceeds what OCR reads. Deterministic
+ * from the recorded header box.
+ */
+export function headerScale(box: Box): number | null {
+  const px = (Math.ceil(box.x1) - Math.floor(box.x0)) * (Math.ceil(box.y1) - Math.floor(box.y0));
+  for (const s of [HEADER_SCALE, 2]) if (px * s * s <= OCR_MAX_PIXELS) return s;
+  return null;
+}
+
 export type Pass2Status = 'read' | 'no_header' | 'crop_unavailable' | 'ocr_unavailable' | 'timeout';
 
 export interface TwoPass {
@@ -462,7 +475,7 @@ export interface TwoPass {
 
 /**
  * Pass 1 on the whole image; `chooseHeader` (from the source parser) picks the header box;
- * pass 2 runs on a 3× crop of it (numeric re-read, Q42). Pass-1 failures throw; a pass-2 failure is reported as a
+ * pass 2 runs on a 3× crop of it, 2× when 3× is too large (`headerScale`; numeric re-read, Q42). Pass-1 failures throw; a pass-2 failure is reported as a
  * status code, never as free text and never fabricated.
  */
 export async function twoPassOcr(
@@ -476,13 +489,15 @@ export async function twoPassOcr(
   const wanted = chooseHeader(pass1);
   if (!wanted) return { pass1, pass2: null, pass2Status: 'no_header', headerBox: null };
   let crop: { bytes: Uint8Array; box: Box };
+  const scale = headerScale(wanted);
   try {
-    crop = await cropper.cropAndScale(image, wanted, HEADER_SCALE);
+    if (scale === null) throw new OcrUnavailableError('crop_unavailable');
+    crop = await cropper.cropAndScale(image, wanted, scale);
   } catch {
     return { pass1, pass2: null, pass2Status: 'crop_unavailable', headerBox: wanted };
   }
   try {
-    const pass2 = mapFromCrop(await ocr.annotate(crop.bytes, deadlineMs, { pass: 2 }), crop.box, HEADER_SCALE);
+    const pass2 = mapFromCrop(await ocr.annotate(crop.bytes, deadlineMs, { pass: 2 }), crop.box, scale);
     return { pass1, pass2, pass2Status: 'read', headerBox: crop.box };
   } catch (e) {
     if (e instanceof DeadlineExceededError) return { pass1, pass2: null, pass2Status: 'timeout', headerBox: crop.box };

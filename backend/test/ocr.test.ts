@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { DeadlineExceededError } from '../src/errors.ts';
 import {
   HEADER_SCALE,
+  headerScale,
   MAX_OCR_IMAGE_BYTES,
+  OCR_MAX_PIXELS,
   MAX_REREADS,
   NUMERIC_WHITELIST,
   OcrUnavailableError,
@@ -344,6 +346,29 @@ describe('twoPassOcr', () => {
     expect(r.pass2Status).toBe('read');
     expect(r.headerBox).toEqual({ x0: 10, y0: 5, x1: 30, y1: 15 });
     expect(r.pass2!.words[0]!.box).toEqual({ x0: 10 + 20 / 3, y0: 5 + 10 / 3, x1: 10 + 40 / 3, y1: 5 + 20 / 3 });
+  });
+
+  it('a header box too large for OCR at 3× is read at 2×, never above OCR_MAX_PIXELS; too large at 2× is crop_unavailable', async () => {
+    // 153558 (Dec 14): the box with the pair line was 1080 × 1037 px, 10.08 MP at 3×
+    expect(headerScale({ x0: 0, y0: 370, x1: 1080, y1: 1407 })).toBe(2);
+    expect(headerScale({ x0: 0, y0: 948, x1: 1080, y1: 1407 })).toBe(3);
+    expect(headerScale({ x0: 0.5, y0: 0, x1: 1080, y1: 1028.4 })).toBe(2); // the crop rounds outward: 1080 × 1029 px (1080 × 1028 fits at 3×)
+    expect(headerScale({ x0: 0, y0: 0, x1: 1580, y1: 1580 })).toBe(2);
+    expect(headerScale({ x0: 0, y0: 0, x1: 1582, y1: 1581 })).toBeNull();
+    for (const [w, h] of [[1080, 1028], [1081, 1028], [1200, 900], [1580, 1580]] as const) {
+      const s = headerScale({ x0: 0, y0: 0, x1: w, y1: h })!;
+      expect(w * s * h * s).toBeLessThanOrEqual(OCR_MAX_PIXELS);
+      if (s < 3) expect(w * 3 * h * 3).toBeGreaterThan(OCR_MAX_PIXELS);
+    }
+    const png = makePng(1100, 1100, () => [0, 0, 0, 255]);
+    const seen: number[] = [];
+    const v: Vision = { annotate: async (img) => { seen.push(decodePng(img)?.width ?? -1); return read('p'); } };
+    const r = await twoPassOcr(png, v, pngCropper, () => ({ x0: 10, y0: 20, x1: 1090, y1: 1057 }));
+    expect(seen).toEqual([1100, 2160]);
+    expect(r.pass2Status).toBe('read');
+    expect(r.pass2!.words[0]!.box).toEqual({ x0: 10 + 20 / 2, y0: 20 + 10 / 2, x1: 10 + 40 / 2, y1: 20 + 20 / 2 }); // mapped back at the scale used
+    const big = makePng(1700, 1700, () => [0, 0, 0, 255]);
+    expect(await twoPassOcr(big, v, pngCropper, () => ({ x0: 0, y0: 0, x1: 1700, y1: 1700 }))).toMatchObject({ pass2: null, pass2Status: 'crop_unavailable' });
   });
 
   it('missing pass 2 is a status code, never fabricated', async () => {

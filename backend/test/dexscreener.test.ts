@@ -156,6 +156,71 @@ describe('DexScreener spec (T03 survey geometry)', () => {
       expect(parse(screen(deep)).ticker.status).not.toBe('read');
     });
 
+    it('real Dec 14 geometry: an age badge with its digits misread as letters, before the flame and rank', () => {
+      // 153609: sprout + `6h` read `veh`, then the flame `©` and `#8`; the BCAT box runs 29 px into the `()` copy icon
+      const bcat = [at('BCAT', 295, 510, 443, 544), at('()', 414, 506, 449, 557), at('/', 462, 510, 481, 551), at('SOL', 502, 510, 582, 543), at('veh', 604, 513, 685, 543), at('©', 711, 512, 729, 545), at('#8', 747, 514, 785, 540)];
+      expect(parse(screen(bcat)).ticker).toMatchObject({ status: 'read', value: 'BCAT' });
+      expect(parse(screen(bcat)).quote_symbol).toMatchObject({ status: 'read', value: 'SOL' });
+      // the rank directly after it (no flame read) also places it
+      expect(parse(screen([...bcat.slice(0, 5), at('#8', 711, 514, 749, 540)])).ticker).toMatchObject({ status: 'read', value: 'BCAT' });
+      expect(parser.headerBox(screen(bcat))!.y0).toBeLessThanOrEqual(bcat[0]!.box.y0);
+    });
+
+    it('real Dec 14 pass-2 geometry: the ticker box ending where the icon ends, and the icon read as three glyphs', () => {
+      const p1 = (pair: OcrWord[]) => screen(pair);
+      // 153558 pass 2 (2×): GLOOSH x 265-473, its `©` 445.5-473 (pass 1: GLOOSH 265-431, `(©` 444-468)
+      const glooshP1 = [at('GLOOSH', 265, 510, 431, 543), at('(©', 444, 504, 468, 559), at('/', 492, 510, 511, 551), at('SOL', 532, 510, 612, 543), at('¥5h', 634, 513, 715, 543), at('©', 742, 512, 757, 545), at('#5', 777, 514, 815, 540)];
+      const glooshP2 = [at('GLOOSH', 265, 510, 473, 544), at('©', 445.5, 508, 473, 561.5), ...glooshP1.slice(2)];
+      expect(parse(p1(glooshP1), p1(glooshP2)).ticker).toMatchObject({ status: 'read', value: 'GLOOSH' });
+      // 153609 pass 2 (2×): the copy icon read `([)`, the badge `we6h`
+      const bcatP1 = [at('BCAT', 295, 510, 443, 544), at('()', 414, 506, 449, 557), at('/', 462, 510, 481, 551), at('SOL', 502, 510, 582, 543), at('veh', 604, 513, 685, 543), at('©', 711, 512, 729, 545), at('#8', 747, 514, 785, 540)];
+      const bcatP2 = [bcatP1[0]!, at('([)', 413.5, 506.5, 451.5, 556.5), bcatP1[2]!, bcatP1[3]!, at('we6h', 604, 513, 685, 543), at('©', 709.5, 512, 726.5, 545), bcatP1[6]!];
+      const x = parse(p1(bcatP1), p1(bcatP2));
+      expect(x.ticker).toMatchObject({ status: 'read', value: 'BCAT' });
+      expect(x.quote_symbol).toMatchObject({ status: 'read', value: 'SOL' });
+    });
+
+    it('null-not-guess: four icon glyphs, or an icon ending inside the ticker box, are not skipped', () => {
+      const rest = [at('/', 462, 510, 481, 551), at('SOL', 502, 510, 582, 543)];
+      expect(parse(screen([at('BCAT', 295, 510, 443, 544), at('([)]', 414, 506, 449, 557), ...rest])).ticker.status).not.toBe('read');
+      expect(parse(screen([at('BCAT', 295, 510, 443, 544), at('[|', 414, 506, 440, 557), ...rest])).ticker.status).not.toBe('read');
+    });
+
+    it('null-not-guess: a misread age badge counts only with the flame and rank right after it', () => {
+      const pair = [TWO, ICON, SLASH, SOL];
+      const after = (w: OcrWord, ...rest: OcrWord[]) => parse(screen([...pair, w, ...rest])).ticker.status;
+      const veh = at('veh', 604, 513, 685, 543);
+      expect(after(veh)).not.toBe('read'); // nothing after it
+      expect(after(veh, at('©', 711, 512, 729, 545))).not.toBe('read'); // flame, no rank
+      expect(after(veh, at('©', 711, 512, 729, 545), at('ABC', 747, 514, 805, 540))).not.toBe('read'); // not a rank
+      expect(after(veh, at('#8', 900, 514, 938, 540))).not.toBe('read'); // rank too far away
+      expect(after(veh, at('X', 711, 512, 729, 545), at('#8', 747, 514, 785, 540))).not.toBe('read'); // a letter is not the flame
+      for (const w of [at('abch', 604, 513, 690, 543), at('vex', 604, 513, 685, 543), at('h', 604, 513, 622, 543)]) {
+        expect(after(w, at('©', 711, 512, 729, 545), at('#8', 747, 514, 785, 540)), w.text).not.toBe('read'); // not a short `..h`
+      }
+    });
+
+    it('real Dec 14 geometry: the copy icon read into the ticker word (`SI-01©`)', () => {
+      // 153622: one word `SI-01©` (x 280-426), then `/`, `SOL`, `woh` (sprout + `10h`), flame, `#16`
+      const si = [at('SI-01©', 280, 510, 426, 544), at('/', 445, 510, 463, 551), at('SOL', 485, 510, 565, 543), at('woh', 586, 513, 680, 543), at('©', 705, 512, 723, 545), at('#16', 742, 514, 800, 540)];
+      const x = parse(screen(si));
+      expect(x.ticker).toMatchObject({ status: 'read', value: 'SI-01', raw: 'SI-01© / SOL' });
+      expect(x.quote_symbol).toMatchObject({ status: 'read', value: 'SOL' });
+      // `[©` glued, at the 153558 positions (GLOOSH x 265-431, its icon to 468, `/` at 492)
+      const gloosh = [at('GLOOSH[©', 265, 510, 468, 544), at('/', 492, 510, 511, 551), at('SOL', 532, 510, 612, 543), at('¥5h', 634, 513, 715, 543)];
+      expect(parse(screen(gloosh)).ticker).toMatchObject({ status: 'read', value: 'GLOOSH' });
+    });
+
+    it('null-not-guess: only an icon glyph is split off a ticker word, and only right before the separator', () => {
+      const rest = [at('/', 445, 510, 463, 551), at('SOL', 485, 510, 565, 543)];
+      // `|`, `(`, `]` and a bare `[` can be a letter (`l`, `I`, `C`, `J`): the word is not a symbol, no pair
+      for (const t of ['PEP|', 'SI-01(', 'SI-01]', 'SI-01[', 'SI-01©©©', '©']) {
+        expect(parse(screen([at(t, 280, 510, 426, 544), ...rest])).ticker.status, t).toBe('absent');
+      }
+      // a word ending in `©` that is not followed by the separator is not a ticker
+      expect(parse(screen([at('SI-01©', 280, 510, 426, 544), at('SOL', 485, 510, 565, 543)])).ticker.status).toBe('absent');
+    });
+
     it('null-not-guess: text after the quote that is not an age badge still crowds it', () => {
       for (const w of [at('13hx', 611, 512, 700, 544), at('ANA4', 611, 512, 700, 544), at('abc13h', 611, 512, 720, 544), at('13', 611, 512, 650, 544), at('h', 611, 512, 628, 544)]) {
         expect(parse(screen([TWO, ICON, SLASH, SOL, w])).ticker.status, w.text).not.toBe('read');

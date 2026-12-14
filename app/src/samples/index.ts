@@ -8,6 +8,13 @@
  */
 import { loadSamples, type SampleSource } from '../logic/samples'
 
-export const SAMPLE_SOURCES: SampleSource[] = []
+export const SAMPLE_SOURCES: SampleSource[] = [
+  {
+    key: 'several',
+    json: require('../../assets/samples/several.json'),
+    image: require('../../assets/samples/several.png'),
+    imageType: 'image/png',
+  },
+]
 
 export const SAMPLES = loadSamples(SAMPLE_SOURCES)

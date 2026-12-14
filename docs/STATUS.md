@@ -32,7 +32,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T22 | done-with-placeholder | Dec 11 app commit; `4ba316b` (async checks) | Share intake and gallery picker in `app/`; the progress view shows the server's real stages (polling). On-device share from Telegram and Photos still to verify (PLACEHOLDER(T22)) |
 | T23 | done-with-placeholder | Dec 11 app commit | Result screen to the design brief (docs/design.md); every state in the dev Gallery. `API_BASE_URL` is PLACEHOLDER(T07); not yet seen on a device |
 | T24 | done-with-placeholder | Dec 11 app commit | How we know: evidence table with verdicts, candidates with their search status, data calls collapsed, method version. Not yet seen on a device |
-| T25 | done-with-placeholder | Dec 11 app commit | Home with designed empty, error and offline states; the three samples are PLACEHOLDER(T25) (need saved real results and the deployed server) |
+| T25 | done-with-placeholder | Dec 11 app commit; Dec 14 first sample | Home with designed empty, error and offline states. Sample 1 of 3 saved: `several` (GLOOSH / SOL, SEVERAL MOMENTS, a real Dec 14 check). Two more wanted (ideally one DATED and one CAN'T DATE) |
 | T26 | blocked-on-me | — | Gate G3 on the Seeker |
 | T27 | blocked-on-me | — | PnL gate; only if G3 passes before Dec 11 19:00 |
 | T28 | blocked-on-me | — | Test capture session 2 and gallery screenshots |

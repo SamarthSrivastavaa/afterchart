@@ -124,6 +124,46 @@ describe('DexScreener spec (T03 survey geometry)', () => {
       expect(parse(screen([TWO, ICON, SLASH, SOL, at('C', 590, 512, 610, 544), ...BADGE.slice(1)])).ticker.status).not.toBe('read');
     });
 
+    it('the pool-age badge after the quote (sprout + `13h`, Dec 14 captures) does not crowd it, in the forms OCR read it', () => {
+      // Read on Dec 14 captures: `w13h`, `¥i5h`, and `¥` + `4h` as two groups.
+      const forms: OcrWord[][] = [
+        [at('w13h', 611, 512, 700, 544)],
+        [at('¥i5h', 611, 512, 700, 544)],
+        [at('¥', 611, 512, 628, 544), at('4h', 636, 512, 680, 544)],
+        [at('13h', 611, 512, 670, 544)],
+        [at('¥', 611, 512, 628, 544), at('2d', 636, 512, 680, 544)],
+        [at('3mo', 611, 512, 680, 544)],
+      ];
+      for (const f of forms) {
+        const x = parse(screen([TWO, ICON, SLASH, SOL, ...f]));
+        expect(x.ticker, f.map((w) => w.text).join(' ')).toMatchObject({ status: 'read', value: 'TWO' });
+        expect(x.quote_symbol).toMatchObject({ status: 'read', value: 'SOL' });
+      }
+      // the header crop then includes the pair line, so pass 2 can confirm it
+      expect(parser.headerBox(screen([TWO, ICON, SLASH, SOL, ...forms[0]!]))!.y0).toBeLessThanOrEqual(TWO.box.y0);
+    });
+
+    it('real Dec 14 geometry: an age badge OCR left without a text value, and a ticker box running into the copy icon', () => {
+      // t152246: `w13h` with no per-character symbols (its group text is null)
+      const noSymbols = (w: OcrWord): OcrWord => ({ ...w, symbols: [] });
+      const two = [at('TWO', 345, 510, 439, 543), at('©', 457, 506, 479, 556), at('/', 500, 510, 518, 551), at('SOL', 540, 510, 620, 543), noSymbols(at('w13h', 641, 513, 733, 543))];
+      expect(parse(screen(two)).ticker).toMatchObject({ status: 'read', value: 'TWO' });
+      // t152303: the OGDOGE box ends 23 px inside the icon (h = 34)
+      const og = [at('OGDOGE', 307, 510, 518, 544), at('©', 495, 504, 519, 559), at('/', 538, 510, 557, 551), at('SOL', 578, 510, 658, 543), at('¥i5h', 680, 513, 773, 543)];
+      expect(parse(screen(og)).ticker).toMatchObject({ status: 'read', value: 'OGDOGE' });
+      // but an icon starting before the ticker's middle is not a separate icon
+      const deep = [at('OGDOGE', 307, 510, 518, 544), at('©', 420, 504, 444, 559), at('/', 538, 510, 557, 551), at('SOL', 578, 510, 658, 543)];
+      expect(parse(screen(deep)).ticker.status).not.toBe('read');
+    });
+
+    it('null-not-guess: text after the quote that is not an age badge still crowds it', () => {
+      for (const w of [at('13hx', 611, 512, 700, 544), at('ANA4', 611, 512, 700, 544), at('abc13h', 611, 512, 720, 544), at('13', 611, 512, 650, 544), at('h', 611, 512, 628, 544)]) {
+        expect(parse(screen([TWO, ICON, SLASH, SOL, w])).ticker.status, w.text).not.toBe('read');
+      }
+      // a lone letter before the age may be the quote's own last letter split off: still crowds
+      expect(parse(screen([TWO, ICON, SLASH, SOL, at('C', 590, 512, 610, 544), at('4h', 636, 512, 680, 544)])).ticker.status).not.toBe('read');
+    });
+
     it('the header crop includes the pair line, so pass 2 can confirm it', () => {
       const s = screen([TWO, ICON, SLASH, SOL, ...BADGE]);
       expect(parser.headerBox(s)!.y0).toBeLessThanOrEqual(TWO.box.y0);

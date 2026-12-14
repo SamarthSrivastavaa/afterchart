@@ -425,6 +425,13 @@ const isSymbol = (s: string) => SYMBOL_CHARS.test(s) && /\p{L}/u.test(s);
 const ICON_TEXT = /^[[\](){}|©®¢]{1,2}$/u;
 const isIcon = (g: Group, sep: string) => g.text !== null && ICON_TEXT.test(g.text) && !g.text.includes(sep) && g.box.x1 - g.box.x0 <= height(g.box);
 
+/**
+ * A pool-age badge as OCR reads it: a number of minutes, hours, days, months or years, after at
+ * most two glyphs for the sprout icon (`13h`, `w13h`, `¥i5h`: the sprout read as a letter, `15`
+ * read `i5`). It ends in a digit and a unit, so it cannot be a quote's letters split off.
+ */
+const AGE_BADGE = /^.{0,2}\d{1,3}(?:m|h|d|mo|y)$/u;
+
 interface PairRead {
   ticker: string;
   quote: string;
@@ -449,8 +456,11 @@ function findPairs(r: OcrResult, sep: string, icons = false): PairRead[] {
     for (let i = 1; i + 1 < all.length; i++) {
       const [l, g, n] = [all[i - 1]!, all[i]!, all[i + 1]!];
       const h = height(l.box);
-      const fits = (a: Box, b: Box) => sameLine(a, b) && b.x0 - a.x1 >= -0.25 * h && b.x0 - a.x1 <= h;
-      if (isIcon(g, sep) && l.text !== null && isSymbol(l.text) && n.text?.startsWith(sep) && fits(l.box, g.box) && fits(g.box, n.box)) skipped.set(n, g);
+      const fits = (a: Box, b: Box, overlap = 0.25) => sameLine(a, b) && b.x0 - a.x1 >= -overlap * h && b.x0 - a.x1 <= h;
+      // OCR may draw the ticker's box into the icon (OGDOGE, Dec 14: 23 px, h = 34): up to one text
+      // height of overlap, as long as the icon starts past the ticker's middle and ends past its box.
+      const intoIcon = (a: Box, b: Box) => fits(a, b, 1) && b.x0 > (a.x0 + a.x1) / 2 && b.x1 > a.x1;
+      if (isIcon(g, sep) && l.text !== null && isSymbol(l.text) && n.text?.startsWith(sep) && intoIcon(l.box, g.box) && fits(g.box, n.box)) skipped.set(n, g);
     }
   }
   const iconSet = new Set(skipped.values());
@@ -485,10 +495,13 @@ function findPairs(r: OcrResult, sep: string, icons = false): PairRead[] {
       // S1-01). A letter there may be the quote's own last letter, so it still crowds.
       const badge = (o: Group) => {
         if (isIcon(o, sep)) return true;
+        // The pool-age badge (sprout + `13h`, Dec 14 captures): read `13h`, `w13h`, `¥i5h`.
+        // Its text can be null (digits with unaccounted ink): use the words, as for the rank below.
+        if (AGE_BADGE.test(o.text ?? o.words.map((w) => w.text).join(''))) return true;
         const next = groups.find((n) => n !== o && sameLine(n.box, o.box) && n.box.x0 >= o.box.x1 && n.box.x0 - o.box.x1 <= height(o.box));
         // The rank's group text can be null (its small digits are not set low): use the words.
         const rank = next ? next.words.map((w) => w.text).join('') : '';
-        return o.text !== null && /^\P{L}$/u.test(o.text) && /^#\d+$/.test(rank);
+        return o.text !== null && /^\P{L}$/u.test(o.text) && (/^#\d+$/.test(rank) || AGE_BADGE.test(rank));
       };
       const crowded = groups.some((o) => {
         const r = Math.max(h, height(o.box));

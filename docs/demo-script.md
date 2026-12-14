@@ -60,14 +60,16 @@
 > This one: several tokens are called BCAT, so it won't pick one. A wrong date is worse than no date."
 
 ## 1:15–1:50 · Solana: the receipt (the Solana Mobile part)
-**Screen (REC, on the Seeker if you have one):** Create receipt, Connect (Mobile Wallet Adapter), Seed Vault sign, Anchor on Solana, Seed Vault confirm, the explorer showing the memo (devnet), back to the receipt page (and the Genesis badge, if Seeker).
+**Screen (REC):** Create receipt, Connect (Mobile Wallet Adapter), the wallet's sign prompt, Anchor on Solana, the wallet's confirm prompt, the explorer showing the memo (devnet), back to the receipt page.
 **Caption:** `Solana devnet · memo [tx signature, first 8 characters]`
 
-> "Any result can become a receipt. The whole evidence bundle is hashed. I sign it with Seed Vault through Mobile Wallet Adapter, and anchor the hash on Solana with a memo.
+**Device note (Dec 14):** the recording phone is a Samsung Galaxy A15, not a Seeker. There is no Seed Vault and no Genesis Token on it, so don't say or show either. Name the wallet app that actually signs (an MWA wallet such as Phantom or Solflare). Use the Seed Vault wording below only if the recording is redone on a Seeker.
+
+> "Any result can become a receipt. The whole evidence bundle is hashed. I sign it with my wallet through Mobile Wallet Adapter, and anchor the hash on Solana with a memo.
 > Seal a chart *you* took, and you can later prove this exact file existed by then.
 > A signature shows who issued it. Not that the chart is true."
 
-*Why it works:* the Solana Mobile judges look for MWA, Seed Vault, the Genesis Token and dApp Store readiness. Say each by name, on screen.
+*Why it works:* the Solana Mobile judges look for MWA, Seed Vault, the Genesis Token and dApp Store readiness. Say by name, on screen, only what the recording shows: on the Galaxy A15 that is MWA and the signed devnet memo. (On a Seeker: "signed with Seed Vault".)
 
 ## 1:50–2:05 · Anyone can verify the file
 **Screen (REC):** on the receipt page, "Check a file". Pick the original: **Same file**. Pick a copy re-sent through Telegram: **Different file**.

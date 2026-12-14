@@ -1,103 +1,45 @@
 /**
- * Home (v3 §3):
- * - a large title with the mark;
+ * Home (v4, UI polish Dec 14):
+ * - a top bar with the mark and a help button;
+ * - the headline "Every chart has an after." and one line on what the app does;
  * - the hero card "Check your latest screenshot" (photo access asked only on the tap; after that,
  *   the newest screenshot's thumbnail with one tap to check it);
- * - "Share a screenshot from any app" as a hint chip;
- * - the samples as rich cards (shown only when the build has them);
- * - this session's checks as rows.
+ * - round quick actions: gallery, share from another app, how it works;
+ * - the samples and this session's checks as list rows.
  * A running check takes over the screen with its stages. An action started from the centre
  * sheet shows its outcome here (the card's state, or a one-line notice).
  */
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { LinearGradient } from 'expo-linear-gradient'
 import { Redirect, router, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useState } from 'react'
-import { AppState, Image, Linking, Pressable, View, type ImageSourcePropType } from 'react-native'
+import { AppState, Image, Linking, Pressable, View } from 'react-native'
 import Svg, { Path, Rect } from 'react-native-svg'
 import type { CheckResult } from '../../api/types'
-import { verdict } from '../../logic/verdict'
 import { SAMPLES } from '../../samples'
 import { useSharedCheck } from '../../state/CheckContext'
 import { prefs } from '../../state/prefs'
 import { useCases } from '../../state/caseFiles'
 import { useStartCheck } from '../../state/startCheck'
-import { color, hairline, radius, space, stateColor } from '../../theme/tokens'
+import { color, radius, space, tint } from '../../theme/tokens'
 import { ActionButton } from '../../ui/ActionButton'
 import { AppText } from '../../ui/AppText'
 import { Attribution } from '../../ui/Attribution'
-import { Card } from '../../ui/Card'
 import { CheckingView } from '../../ui/CheckingView'
 import { Mark } from '../../ui/Mark'
+import { ResultRow } from '../../ui/ResultRow'
+import { IconButton, RoundAction, RoundActions, SectionHeader } from '../../ui/Round'
 import { Screen } from '../../ui/Screen'
-import { Sparkline } from '../../ui/Sparkline'
-import { StateBadge } from '../../ui/StateBadge'
-import { afterPoints, ChangeText, ResultRow, spokenRow } from '../../ui/ResultRow'
-import { phoneOffsetMinutes } from '../../ui/time'
-
-/** A saved sample: its screenshot, state, verdict, label and the AFTER line. */
-function SampleCard({
-  r,
-  image,
-  label,
-  onPress,
-  now,
-}: {
-  r: CheckResult
-  image: unknown
-  label: string
-  onPress: () => void
-  now: number
-}) {
-  const v = verdict(r, phoneOffsetMinutes, now)
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={spokenRow(r, now, label)}
-      style={({ pressed }) => ({
-        flexDirection: 'row',
-        gap: space.lg,
-        padding: space.xl,
-        borderRadius: radius.card,
-        backgroundColor: pressed ? color.surface2 : color.surface1,
-        borderWidth: hairline,
-        borderColor: color.hairline,
-      })}
-    >
-      <Image
-        source={image as ImageSourcePropType}
-        resizeMode="cover"
-        style={{ width: 64, height: 112, borderRadius: 12, backgroundColor: color.surface2 }}
-      />
-      <View style={{ flex: 1, gap: space.sm }}>
-        <StateBadge state={r.state} />
-        <AppText variant="bodyStrong" figures>
-          {v.kicker ? `${v.kicker} ${v.title}` : v.title}
-        </AppText>
-        <AppText variant="caption" tone="textSecondary">
-          {label}
-        </AppText>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
-          <Sparkline points={afterPoints(r)} width={96} tone={stateColor[r.state]} />
-          <ChangeText r={r} />
-        </View>
-      </View>
-    </Pressable>
-  )
-}
 
 function Thumb({ uri }: { uri: string | null }) {
-  const box = { width: 64, height: 112, borderRadius: 12, backgroundColor: color.surface2 }
+  const box = { width: 68, height: 116, borderRadius: 14, backgroundColor: color.surface2 }
   return uri ? (
     <Image source={{ uri }} style={box} accessibilityLabel="Your newest screenshot" />
   ) : (
     <View
-      style={[
-        box,
-        { borderWidth: hairline, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' },
-      ]}
+      style={[box, { borderWidth: 1, borderColor: color.hairline, alignItems: 'center', justifyContent: 'center' }]}
     >
-      <Ionicons name="image-outline" size={26} color={color.textTertiary} />
+      <Ionicons name="image-outline" size={24} color={color.textTertiary} />
     </View>
   )
 }
@@ -109,7 +51,7 @@ const LATEST_TEXT = {
   none: 'No screenshots on this phone yet. Choose one from the gallery instead.',
   limited:
     'Afterchart can see selected photos only, and none of them is a screenshot. Allow more, or choose one from the gallery.',
-  ready: 'Your newest screenshot, ready to check.',
+  ready: 'Your newest screenshot is ready.',
 } as const
 
 function LatestCard() {
@@ -128,45 +70,49 @@ function LatestCard() {
     return () => sub.remove()
   }, [refreshLatest])
   const ready = latest.kind === 'ready'
-  const gallery = <ActionButton label="Choose from gallery" kind="secondary" onPress={() => void fromGallery()} />
   return (
     <View
       style={{
-        borderRadius: radius.card,
-        borderWidth: hairline,
-        borderColor: color.hairline,
+        borderRadius: radius.sheet,
         backgroundColor: color.surface1,
-        padding: space.xxl,
-        gap: space.lg,
+        borderWidth: 1,
+        borderColor: color.hairline,
+        overflow: 'hidden',
       }}
     >
-      <View style={{ flexDirection: 'row', gap: space.lg, alignItems: 'center' }}>
-        <Thumb uri={ready ? latest.file.uri : null} />
-        <View style={{ flex: 1, gap: space.xs }}>
-          <AppText variant="title" accessibilityRole="header">
-            Check your latest screenshot
-          </AppText>
-          <AppText variant="caption" tone="textSecondary">
-            {LATEST_TEXT[latest.kind]}
-          </AppText>
+      {/* One soft lime glow in the top corner. */}
+      <LinearGradient
+        colors={[tint.accent14, 'rgba(0,0,0,0)']}
+        start={{ x: 1, y: 0 }}
+        end={{ x: 0.35, y: 0.75 }}
+        style={{ position: 'absolute', inset: 0 }}
+      />
+      <View style={{ padding: space.xl, gap: space.xl }}>
+        <View style={{ flexDirection: 'row', gap: space.lg, alignItems: 'center' }}>
+          <Thumb uri={ready ? latest.file.uri : null} />
+          <View style={{ flex: 1, gap: space.sm }}>
+            <AppText variant="label" tone="accent">
+              Latest screenshot
+            </AppText>
+            <AppText variant="headline" accessibilityRole="header">
+              Find when it was taken
+            </AppText>
+            <AppText variant="caption" tone="textSecondary">
+              {LATEST_TEXT[latest.kind]}
+            </AppText>
+          </View>
         </View>
-      </View>
-      {latest.kind === 'denied' ? (
-        <>
+        {latest.kind === 'denied' ? (
           <ActionButton label="Open Settings" onPress={() => void Linking.openSettings()} />
-          {gallery}
-        </>
-      ) : latest.kind === 'limited' ? (
-        <>
+        ) : latest.kind === 'limited' ? (
           <ActionButton label="Allow more photos" onPress={() => void widen()} />
-          {gallery}
-        </>
-      ) : latest.kind === 'none' ? (
-        <ActionButton label="Choose from gallery" onPress={() => void fromGallery()} />
-      ) : (
-        // "Check it" picks the newest screenshot again at the tap, so it is never a stale one.
-        <ActionButton label={ready ? 'Check it' : 'Check latest screenshot'} onPress={() => void checkLatest()} />
-      )}
+        ) : latest.kind === 'none' ? (
+          <ActionButton label="Choose from gallery" onPress={() => void fromGallery()} />
+        ) : (
+          // "Check it" picks the newest screenshot again at the tap, so it is never a stale one.
+          <ActionButton label={ready ? 'Check it' : 'Check latest screenshot'} onPress={() => void checkLatest()} />
+        )}
+      </View>
     </View>
   )
 }
@@ -179,7 +125,7 @@ function EmptyStack() {
       <Rect x={5} y={10} width={46} height={30} rx={8} fill={color.surface2} stroke={color.hairline} />
       <Path
         d="M12 32 L20 26 L26 29 L34 20 L44 24"
-        stroke={color.textTertiary}
+        stroke={color.accent}
         strokeWidth={1.6}
         fill="none"
         strokeLinecap="round"
@@ -191,6 +137,7 @@ function EmptyStack() {
 
 export default function Home() {
   const { state, run, reset, runKey, notice, setNotice } = useSharedCheck()
+  const { fromGallery } = useStartCheck()
   const busy = state.phase !== 'idle'
   const recent = useCases().slice(0, 3)
   const [now, setNow] = useState(() => Date.now())
@@ -221,22 +168,44 @@ export default function Home() {
 
   return (
     <Screen>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.sm }}>
-        <Mark size={40} />
-        <AppText variant="largeTitle" accessibilityRole="header" style={{ flexShrink: 1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.md }}>
+        <Mark size={34} />
+        <AppText variant="title" style={{ fontSize: 18, flex: 1 }}>
           Afterchart
         </AppText>
+        <IconButton icon="help" label="How it works" onPress={() => router.navigate('/method')} />
       </View>
-      <AppText tone="textSecondary">When a chart screenshot was taken, and what happened after.</AppText>
+
+      <View style={{ marginTop: space.lg, marginBottom: space.sm, gap: space.sm }}>
+        <AppText
+          variant="largeTitle"
+          accessibilityRole="header"
+          style={{ fontSize: 34, lineHeight: 40, letterSpacing: -1 }}
+        >
+          Every chart{'\n'}has an{' '}
+          <AppText variant="largeTitle" tone="accent" style={{ fontSize: 34, lineHeight: 40, letterSpacing: -1 }}>
+            after.
+          </AppText>
+        </AppText>
+        <AppText tone="textSecondary">When a chart screenshot was taken, and what the price did next.</AppText>
+      </View>
 
       {notice ? (
-        <Card
-          level={2}
+        <View
           accessibilityLiveRegion="polite"
-          style={{ flexDirection: 'row', gap: space.md, alignItems: 'center' }}
+          style={{
+            flexDirection: 'row',
+            gap: space.md,
+            alignItems: 'center',
+            padding: space.lg,
+            borderRadius: radius.card - 4,
+            backgroundColor: color.surface2,
+          }}
         >
-          <Ionicons name="information-circle-outline" size={22} color={color.several} />
-          <AppText style={{ flex: 1 }}>{notice}</AppText>
+          <Ionicons name="information-circle" size={20} color={color.several} />
+          <AppText variant="caption" style={{ flex: 1 }}>
+            {notice}
+          </AppText>
           <Pressable
             onPress={() => setNotice(null)}
             accessibilityRole="button"
@@ -244,41 +213,25 @@ export default function Home() {
             hitSlop={8}
             style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
           >
-            <Ionicons name="close" size={20} color={color.textSecondary} />
+            <Ionicons name="close" size={18} color={color.textSecondary} />
           </Pressable>
-        </Card>
+        </View>
       ) : null}
 
       <LatestCard />
 
-      <Pressable
-        onPress={() => router.push('/sharing')}
-        accessibilityRole="button"
-        accessibilityLabel="Share a screenshot from any app. How sharing works"
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          alignSelf: 'flex-start',
-          gap: space.sm,
-          minHeight: 44,
-          paddingHorizontal: space.lg,
-          borderRadius: radius.chip,
-          backgroundColor: color.surface2,
-          borderWidth: hairline,
-          borderColor: color.hairline,
-        }}
-      >
-        <Ionicons name="share-social-outline" size={16} color={color.accent} />
-        <AppText variant="caption">Share a screenshot from any app</AppText>
-      </Pressable>
+      <RoundActions>
+        <RoundAction icon="images-outline" label="Gallery" onPress={() => void fromGallery()} />
+        <RoundAction icon="share-outline" label="Share in" onPress={() => router.push('/sharing')} />
+        <RoundAction icon="folder-open-outline" label="Case files" onPress={() => router.navigate('/cases')} />
+        <RoundAction icon="analytics-outline" label="Method" onPress={() => router.navigate('/method')} />
+      </RoundActions>
 
       {SAMPLES.samples.length ? (
         <>
-          <AppText variant="label" tone="textSecondary" accessibilityRole="header" style={{ marginTop: space.lg }}>
-            Samples
-          </AppText>
+          <SectionHeader title="Samples" />
           {SAMPLES.samples.map((s) => (
-            <SampleCard
+            <ResultRow
               now={now}
               key={s.key}
               r={s.result}
@@ -290,23 +243,11 @@ export default function Home() {
         </>
       ) : null}
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: space.lg }}>
-        <AppText variant="label" tone="textSecondary" accessibilityRole="header" style={{ flex: 1 }}>
-          Recent checks
-        </AppText>
-        {recent.length ? (
-          <Pressable
-            onPress={() => router.navigate('/cases')}
-            accessibilityRole="button"
-            accessibilityLabel="See all case files"
-            style={{ minHeight: 44, justifyContent: 'center', paddingLeft: space.md }}
-          >
-            <AppText variant="caption" tone="accent">
-              See all
-            </AppText>
-          </Pressable>
-        ) : null}
-      </View>
+      <SectionHeader
+        title="Recent checks"
+        action={recent.length ? 'See all' : undefined}
+        onAction={() => router.navigate('/cases')}
+      />
       {recent.length ? (
         recent.map((r) => (
           <ResultRow
@@ -317,17 +258,28 @@ export default function Home() {
           />
         ))
       ) : (
-        <Card level={2} style={{ flexDirection: 'row', alignItems: 'center', gap: space.lg }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: space.lg,
+            padding: space.lg,
+            borderRadius: radius.card - 4,
+            backgroundColor: color.surface1,
+          }}
+        >
           <EmptyStack />
           <View style={{ flex: 1, gap: 2 }}>
-            <AppText variant="bodyStrong">No checks yet</AppText>
+            <AppText variant="title">No checks yet</AppText>
             <AppText variant="caption" tone="textSecondary">
               Each check you run appears here, with what the price did after.
             </AppText>
           </View>
-        </Card>
+        </View>
       )}
-      <Attribution />
+      <View style={{ marginTop: space.lg }}>
+        <Attribution />
+      </View>
       {__DEV__ ? (
         <ActionButton label="State gallery (development)" kind="ghost" onPress={() => router.push('/dev/gallery')} />
       ) : null}

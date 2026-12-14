@@ -104,7 +104,7 @@ function Thumbnail({ state, lit }: { state: CheckState; lit: boolean }) {
                 borderRadius: 6,
                 borderWidth: 1.5,
                 borderColor: color.accent,
-                backgroundColor: 'rgba(60,242,201,0.10)',
+                backgroundColor: 'rgba(203,251,69,0.10)',
               }}
             />
           ))
@@ -161,7 +161,7 @@ function ScanChart() {
       {reduced ? null : (
         <Animated.View style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, width: 48 }, beam]}>
           <LinearGradient
-            colors={['rgba(60,242,201,0)', 'rgba(60,242,201,0.35)', 'rgba(60,242,201,0)']}
+            colors={['rgba(203,251,69,0)', 'rgba(203,251,69,0.35)', 'rgba(203,251,69,0)']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={{ flex: 1 }}
@@ -203,7 +203,7 @@ function LockChart({ result }: { result: CheckResult }) {
           >
             {/* The glow: the band's colour fading out on both sides. */}
             <LinearGradient
-              colors={['rgba(60,242,201,0)', 'rgba(60,242,201,0.28)', 'rgba(60,242,201,0)']}
+              colors={['rgba(203,251,69,0)', 'rgba(203,251,69,0.28)', 'rgba(203,251,69,0)']}
               start={{ x: 0, y: 0 }}
               end={{ x: 1, y: 0 }}
               style={{ flex: 1 }}
@@ -215,7 +215,7 @@ function LockChart({ result }: { result: CheckResult }) {
                 bottom: 0,
                 left: 10,
                 width: g.band.width,
-                backgroundColor: 'rgba(60,242,201,0.22)',
+                backgroundColor: 'rgba(203,251,69,0.22)',
                 borderLeftWidth: 1,
                 borderRightWidth: 1,
                 borderColor: color.accent,

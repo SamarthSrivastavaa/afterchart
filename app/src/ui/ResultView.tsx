@@ -1,12 +1,18 @@
 /**
- * The Result screen (v3 §6): the verdict card first (state, one deterministic sentence, UTC once,
- * local time underneath with the zone, how long ago), then the hero chart of the real series,
- * then THEN / NOW / change-since tiles, "After" as clean rows, and the liquidity row in one line
- * with Details. The action bar (How we know, Create receipt, share) is the route's footer.
+ * The Result screen (v4, UI polish Dec 14), laid out like a trading app's asset screen:
+ * - a centred hero: the state chip, the dated time in large figures, the local time, how long ago;
+ * - the route's round actions (How we know, Receipt, Share), passed in as `actions`;
+ * - DATED: the hero chart of the real series, THEN / NOW / since as one stat strip, AFTER as
+ *   rows with rise/fall icons, and liquidity in one line with Details;
+ * - SEVERAL MOMENTS: the windows on one time axis, then as rows;
+ * - CAN'T DATE: what the record shows and what to try.
+ * Every word and number comes from the result (logic/verdict, logic/result); nothing new is said.
  */
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { LinearGradient } from 'expo-linear-gradient'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Pressable, useWindowDimensions, View } from 'react-native'
+import Svg, { Line, Rect } from 'react-native-svg'
 import type { CheckResult } from '../api/types'
 import { signedChange } from '../logic/change'
 import { pct, spokenUsd, usd, type OffsetSource } from '../logic/format'
@@ -20,7 +26,6 @@ import { Attribution } from './Attribution'
 import { Card } from './Card'
 import { Change } from './Change'
 import { HeroChart } from './HeroChart'
-import { GlassArt } from './GlassArt'
 import { Price } from './Price'
 import { StateBadge } from './StateBadge'
 import { phoneZoneName } from './time'
@@ -35,13 +40,13 @@ function useNow(): number {
   return now
 }
 
-const GLOW: Record<CheckResult['state'], [string, string]> = {
-  DATED: ['rgba(60,242,201,0.22)', 'rgba(14,165,160,0.02)'],
-  SEVERAL: ['rgba(245,181,68,0.16)', 'rgba(245,181,68,0.01)'],
-  CANT_DATE: ['rgba(142,150,150,0.12)', 'rgba(142,150,150,0.01)'],
+const GLOW: Record<CheckResult['state'], string> = {
+  DATED: 'rgba(203,251,69,0.16)',
+  SEVERAL: 'rgba(245,181,68,0.13)',
+  CANT_DATE: 'rgba(147,147,147,0.10)',
 }
 
-function VerdictCard({
+function Hero({
   result,
   offset,
   savedLabel,
@@ -52,58 +57,72 @@ function VerdictCard({
 }) {
   const now = useNow()
   const v = verdict(result, offset, now, phoneZoneName)
-  const x = result.bundle.extraction
-  const pair = x?.ticker.value && x.quote_symbol.value ? `${x.ticker.value} / ${x.quote_symbol.value}` : null
+  const dated = result.state === 'DATED'
   return (
     <View
       style={{
-        borderRadius: radius.card,
-        overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: color.hairline,
-        backgroundColor: color.surface1,
+        marginHorizontal: -space.xl,
+        paddingHorizontal: space.xl,
+        paddingTop: space.lg,
+        paddingBottom: space.md,
       }}
     >
+      {/* A soft glow in the state's colour, fading down behind the hero. */}
       <LinearGradient
-        colors={GLOW[result.state]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
+        colors={[GLOW[result.state], 'rgba(0,0,0,0)']}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 1 }}
         style={{ position: 'absolute', inset: 0 }}
       />
       <View
-        style={{ padding: space.xxl, gap: space.sm }}
+        style={{ alignItems: 'center', gap: space.sm }}
         accessible
-        accessibilityLabel={[v.badge, v.title, v.local, v.ago, v.detail].filter(Boolean).join('. ')}
+        accessibilityLabel={[v.badge, v.kicker, v.title, v.local, v.ago, v.detail].filter(Boolean).join('. ')}
       >
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md }}>
-          <StateBadge state={result.state} />
-          {pair ? (
-            <AppText variant="label" tone="textSecondary" numberOfLines={1} style={{ flexShrink: 1 }}>
-              {pair}
-            </AppText>
-          ) : null}
-        </View>
+        <StateBadge state={result.state} center />
         {v.kicker ? (
-          <AppText variant="label" tone="textSecondary" style={{ marginTop: space.xs }}>
+          <AppText variant="caption" tone="textSecondary" style={{ marginTop: space.xs }}>
             {v.kicker}
           </AppText>
         ) : null}
-        <AppText variant="headline" style={v.kicker ? null : { marginTop: space.xs }}>
+        <AppText
+          variant={dated ? 'display' : 'largeTitle'}
+          figures
+          style={{ textAlign: 'center', marginTop: v.kicker ? 0 : space.xs }}
+        >
           {v.title}
         </AppText>
         {v.local ? (
-          <AppText tone="textSecondary" figures>
+          <AppText tone="textSecondary" figures style={{ textAlign: 'center' }}>
             {v.local}
           </AppText>
         ) : null}
         {v.ago ? (
-          <AppText variant="caption" tone="accent">
-            {v.ago}
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              paddingHorizontal: space.md,
+              paddingVertical: 5,
+              borderRadius: radius.pill,
+              backgroundColor: color.surface2,
+              marginTop: space.xs,
+            }}
+          >
+            <Ionicons name="time-outline" size={14} color={color.accent} />
+            <AppText variant="caption" figures>
+              {v.ago}
+            </AppText>
+          </View>
+        ) : null}
+        {v.detail ? (
+          <AppText tone="textSecondary" style={{ textAlign: 'center', maxWidth: 320 }}>
+            {v.detail}
           </AppText>
         ) : null}
-        {v.detail ? <AppText tone="textSecondary">{v.detail}</AppText> : null}
         {savedLabel ? (
-          <AppText variant="caption" tone="textSecondary" style={{ marginTop: space.xs }}>
+          <AppText variant="caption" tone="textTertiary" style={{ textAlign: 'center' }}>
             {savedLabel}
           </AppText>
         ) : null}
@@ -112,14 +131,69 @@ function VerdictCard({
   )
 }
 
-function Tile({ label, children, spoken }: { label: string; children: React.ReactNode; spoken: string }) {
+/** One column of the stat strip. */
+function Stat({
+  label,
+  children,
+  spoken,
+  last,
+}: {
+  label: string
+  children: ReactNode
+  spoken: string
+  last?: boolean
+}) {
   return (
-    <Card style={{ flex: 1, minWidth: 0, padding: space.lg }} accessible accessibilityLabel={spoken}>
-      <AppText variant="label" tone="textSecondary">
+    <View
+      accessible
+      accessibilityLabel={spoken}
+      style={{
+        flex: 1,
+        minWidth: 0,
+        gap: space.xs,
+        paddingHorizontal: space.md,
+        borderRightWidth: last ? 0 : 1,
+        borderRightColor: color.hairline,
+      }}
+    >
+      <AppText variant="label" tone="textTertiary">
         {label}
       </AppText>
       {children}
-    </Card>
+    </View>
+  )
+}
+
+/** The SEVERAL windows on one time axis: each a bar at its place, the gaps between them visible. */
+function MomentsAxis({ windows, width }: { windows: CheckResult['windows']; width: number }) {
+  const starts = windows.map((w) => Date.parse(w.start))
+  const ends = windows.map((w) => Date.parse(w.end) + 60_000)
+  const lo = Math.min(...starts)
+  const hi = Math.max(...ends)
+  const pad = Math.max(5 * 60_000, (hi - lo) * 0.12)
+  const x = (t: number) => ((t - (lo - pad)) / (hi - lo + 2 * pad)) * width
+  const H = 44
+  return (
+    <Svg width={width} height={H} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Line x1={0} y1={H / 2} x2={width} y2={H / 2} stroke={color.hairline} strokeWidth={2} />
+      {windows.map((w, i) => {
+        const x0 = x(starts[i]!)
+        const bw = Math.max(8, x(ends[i]!) - x0)
+        return (
+          <Rect
+            key={i}
+            x={x0}
+            y={H / 2 - 12}
+            width={bw}
+            height={24}
+            rx={6}
+            fill={w.weaker_fit ? color.surface3 : color.several}
+            stroke={color.several}
+            strokeWidth={w.weaker_fit ? 1.5 : 0}
+          />
+        )
+      })}
+    </Svg>
   )
 }
 
@@ -127,14 +201,16 @@ export function ResultView({
   result,
   offsetMinutes,
   savedLabel,
+  actions,
 }: {
   result: CheckResult
   offsetMinutes: OffsetSource
   savedLabel: string | null
+  /** The route's round actions, shown under the hero. */
+  actions?: ReactNode
 }) {
   const a = result.state === 'DATED' ? result.bundle.after : null
-  const { width, fontScale } = useWindowDimensions()
-  const stackTiles = width < 360 || fontScale > 1.15
+  const { width } = useWindowDimensions()
   const [details, setDetails] = useState(false)
   const now = useNow()
   const since = a?.changeSince ?? null
@@ -142,83 +218,111 @@ export function ResultView({
   const card = a ? afterCard(a, 0) : null
   const rise = a?.largestRise
   const fall = a?.largestFall
+  const reason = result.state === 'CANT_DATE' ? reasonText(result.reason) : null
+  const inner = width - space.xl * 4
 
   return (
     <View style={{ gap: space.lg }}>
-      <VerdictCard result={result} offset={offsetMinutes} savedLabel={savedLabel} />
+      <Hero result={result} offset={offsetMinutes} savedLabel={savedLabel} />
+      {actions}
 
-      {result.state === 'CANT_DATE' && reasonText(result.reason).next ? (
-        <Card style={{ gap: space.md }}>
-          <View style={{ alignItems: 'center' }}>
-            <GlassArt kind="empty" width={Math.min(300, width - space.lg * 2 - space.xl * 2)} height={120} />
+      {reason?.next ? (
+        <Card style={{ flexDirection: 'row', gap: space.md, alignItems: 'flex-start' }}>
+          <View
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 18,
+              backgroundColor: color.surface2,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="bulb-outline" size={18} color={color.accent} />
           </View>
-          <AppText variant="label" tone="textSecondary">
-            What to try
-          </AppText>
-          <AppText>{reasonText(result.reason).next}</AppText>
+          <View style={{ flex: 1, gap: space.xs }}>
+            <AppText variant="title">What to try</AppText>
+            <AppText tone="textSecondary">{reason.next}</AppText>
+          </View>
         </Card>
       ) : null}
 
-      {result.state === 'SEVERAL' ? (
-        <Card>
-          <AppText variant="label" tone="textSecondary">
-            Moments that fit
-          </AppText>
-          {result.windows.map((w, i) => (
-            <View
-              key={i}
-              style={{
-                flexDirection: 'row',
-                justifyContent: 'space-between',
-                paddingVertical: space.sm,
-                borderTopWidth: i ? 1 : 0,
-                borderTopColor: color.hairline,
-              }}
-            >
-              <AppText figures>{utcShort(Date.parse(w.start), now)}</AppText>
-              <AppText variant="caption" tone={w.weaker_fit ? 'several' : 'textSecondary'}>
-                {w.weaker_fit ? 'widened tolerances' : `${w.width_minutes} min`}
-              </AppText>
-            </View>
-          ))}
+      {result.state === 'SEVERAL' && result.windows.length ? (
+        <Card style={{ gap: space.md }}>
+          <AppText variant="title">Moments that fit</AppText>
+          <MomentsAxis windows={result.windows} width={inner} />
+          <View>
+            {result.windows.map((w, i) => (
+              <View
+                key={i}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: space.md,
+                  paddingVertical: space.md,
+                  borderTopWidth: 1,
+                  borderTopColor: color.hairline,
+                }}
+              >
+                <View
+                  style={{
+                    width: 26,
+                    height: 26,
+                    borderRadius: 13,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    backgroundColor: color.surface2,
+                  }}
+                >
+                  <AppText variant="caption" figures style={{ fontSize: 12 }}>
+                    {i + 1}
+                  </AppText>
+                </View>
+                <AppText variant="bodyStrong" figures style={{ flex: 1 }}>
+                  {utcShort(Date.parse(w.start), now)}
+                </AppText>
+                <AppText variant="caption" tone={w.weaker_fit ? 'several' : 'textSecondary'}>
+                  {w.weaker_fit ? 'widened tolerances' : `${w.width_minutes} min`}
+                </AppText>
+              </View>
+            ))}
+          </View>
         </Card>
       ) : null}
 
       {result.state === 'DATED' && chartModel(result, 'all') ? (
-        <Card style={{ padding: space.xl }}>
+        <Card style={{ padding: space.lg }}>
           <HeroChart result={result} />
         </Card>
       ) : null}
 
       {a?.then || a?.now ? (
-        <View style={{ flexDirection: stackTiles ? 'column' : 'row', gap: space.md }}>
+        <Card style={{ flexDirection: 'row', paddingHorizontal: space.xs, paddingVertical: space.lg }}>
           {a.then ? (
-            <Tile label="THEN" spoken={`Price then: ${spokenUsd(usd(a.then.price))}`}>
-              <Price value={a.then.price} size={22} />
-            </Tile>
+            <Stat label="Then" spoken={`Price then: ${spokenUsd(usd(a.then.price))}`}>
+              <Price value={a.then.price} size={18} />
+            </Stat>
           ) : null}
           {a.now ? (
-            <Tile
-              label="NOW"
+            <Stat
+              label="Now"
               spoken={`Price now: ${spokenUsd(usd(a.now.price))}, at the check, ${utcShort(a.now.at * 1000, now)}`}
+              last={since === null}
             >
-              <Price value={a.now.price} size={22} />
-              <AppText variant="caption" tone="textTertiary" figures>
-                {`at the check, ${utcShort(a.now.at * 1000, now)}`}
-              </AppText>
-            </Tile>
+              <Price value={a.now.price} size={18} />
+            </Stat>
           ) : null}
           {since !== null ? (
-            <Tile label="Since THEN" spoken={`Change since then: ${signedChange(since).spoken}`}>
+            <Stat label="Since then" spoken={`Change since then: ${signedChange(since).spoken}`} last>
               <Change fraction={since} variant="stat" />
-            </Tile>
+            </Stat>
           ) : null}
-        </View>
+        </Card>
       ) : null}
 
       {card ? (
-        <Card>
-          <AppText variant="label" tone="textSecondary">
+        <Card style={{ gap: 0 }}>
+          <AppText variant="title" style={{ marginBottom: space.xs }}>
             After
           </AppText>
           {card.highest ? (
@@ -235,7 +339,7 @@ export function ResultView({
               when={`in the hour from ${utcShort(fall!.hour * 1000, now)}`}
             />
           ) : null}
-          <AppText variant="caption" tone="textTertiary">
+          <AppText variant="caption" tone="textTertiary" style={{ marginTop: space.sm }}>
             {card.basis}
             {a && a.horizon.capped ? ' Covers the first 180 days after the window.' : ''}
             {a && a.then && a.hoursUsed < a.hoursInHorizon
@@ -255,21 +359,23 @@ export function ResultView({
         <Card>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: space.md }}>
             <View style={{ flex: 1, gap: space.xs }}>
-              <AppText variant="label" tone="textSecondary">
-                Liquidity after
-              </AppText>
-              <AppText>{liquiditySummary(a.liquidity)}</AppText>
+              <AppText variant="title">Liquidity after</AppText>
+              <AppText tone="textSecondary">{liquiditySummary(a.liquidity)}</AppText>
             </View>
             {a.liquidity.available ? (
               <Pressable
                 onPress={() => setDetails((d) => !d)}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: details }}
-                style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: space.sm }}
+                style={{
+                  minHeight: 44,
+                  justifyContent: 'center',
+                  paddingHorizontal: space.lg,
+                  borderRadius: radius.pill,
+                  backgroundColor: color.surface2,
+                }}
               >
-                <AppText variant="bodyStrong" tone="accent">
-                  {details ? 'Hide' : 'Details'}
-                </AppText>
+                <AppText variant="caption">{details ? 'Hide' : 'Details'}</AppText>
               </Pressable>
             ) : null}
           </View>
@@ -281,7 +387,7 @@ export function ResultView({
         </Card>
       ) : null}
 
-      <View style={{ gap: space.xs, paddingHorizontal: space.xs }}>
+      <View style={{ gap: space.xs, paddingHorizontal: space.xs, marginTop: space.sm }}>
         <Attribution />
         <AppText variant="caption" tone="textTertiary" figures>
           {`Analysed ${utcShort(Date.parse(result.analysis_time), now)}`}
@@ -293,25 +399,32 @@ export function ResultView({
 
 function AfterRow({ label, change, when }: { label: string; change: number; when: string }) {
   const c = signedChange(change)
+  const tone = c.tone === 'rise' ? color.rise : c.tone === 'fall' ? color.fall : color.textSecondary
   return (
     <View
       accessible
       accessibilityLabel={`${label}: ${c.spoken}, ${when}`}
-      style={{
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingVertical: space.sm,
-        gap: space.md,
-      }}
+      style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: space.md, gap: space.md }}
     >
+      <View
+        style={{
+          width: 40,
+          height: 40,
+          borderRadius: 20,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: color.surface2,
+        }}
+      >
+        <Ionicons name={c.tone === 'fall' ? 'arrow-down' : 'arrow-up'} size={18} color={tone} />
+      </View>
       <View style={{ flex: 1 }}>
         <AppText variant="bodyStrong">{label}</AppText>
         <AppText variant="caption" tone="textTertiary" figures>
           {when}
         </AppText>
       </View>
-      <AppText variant="stat" tone={c.tone === 'rise' ? 'rise' : c.tone === 'fall' ? 'fall' : 'textSecondary'}>
+      <AppText variant="stat" figures style={{ color: tone }}>
         {`${c.arrow ? `${c.arrow} ` : ''}${pct(change)}`}
       </AppText>
     </View>

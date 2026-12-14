@@ -4,24 +4,24 @@
  * test/theme.test.ts checks AA contrast, colour-blind separation and the CSS mirror.
  */
 export const color = {
-  /** True-black canvas and three soft card levels (elevation by tint, never shadows). */
-  bg: '#030505',
-  surface1: '#101312',
-  surface2: '#161A19',
-  surface3: '#1D2221',
-  hairline: '#262C2B',
-  text: '#F2F5F4',
-  textSecondary: '#A6B0AD',
-  textTertiary: '#808B88',
-  /** Signature: the Seeker-like teal-mint aurora. Actions, DATED, the locked window, glows. */
-  accent: '#3CF2C9',
-  accentDeep: '#0EA5A0',
-  onAccent: '#02110E',
-  /** Rise is lime, not the accent hue (separate under all colour-vision simulations). */
-  rise: '#B4E85A',
-  fall: '#FF7468',
+  /** Pure-black canvas and three neutral card levels (elevation by tint, never shadows). */
+  bg: '#000000',
+  surface1: '#0F0F0F',
+  surface2: '#181818',
+  surface3: '#222222',
+  hairline: '#262626',
+  text: '#FFFFFF',
+  textSecondary: '#A3A3A3',
+  textTertiary: '#878787',
+  /** Signature: one electric lime. Primary actions, DATED, the locked window. Used sparingly. */
+  accent: '#CBFB45',
+  accentDeep: '#A6DB21',
+  onAccent: '#0A0A0A',
+  /** Rise is mint, not the accent hue (separate under all colour-vision simulations). */
+  rise: '#3CF2C9',
+  fall: '#FF6B5E',
   several: '#F5B544',
-  cantDate: '#8E9696',
+  cantDate: '#939393',
 } as const
 
 export type ColorName = keyof typeof color
@@ -35,7 +35,14 @@ export const aurora = [color.accent, color.accentDeep] as const
 /** 4-point base, 8-point rhythm; cards breathe at 20–24. */
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32, huge: 48 } as const
 
-export const radius = { card: 24, sheet: 28, chip: 16, button: 18, pill: 999 } as const
+export const radius = { card: 24, sheet: 28, chip: 16, button: 999, pill: 999 } as const
+
+/** Translucent accent tints (lime) for glows, the window band and selected states. */
+export const tint = {
+  accent08: 'rgba(203,251,69,0.08)',
+  accent14: 'rgba(203,251,69,0.14)',
+  accent22: 'rgba(203,251,69,0.22)',
+} as const
 
 export const hairline = 1
 

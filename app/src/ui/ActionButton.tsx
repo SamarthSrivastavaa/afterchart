@@ -1,10 +1,10 @@
 /**
- * Actions: HeroUI Native's Button at the design's sizes. Primary carries the aurora gradient
- * (accent → accentDeep) with dark text; secondary is a lit surface with a hairline; ghost is text.
+ * Actions (v4): a solid lime pill with near-black text (primary), a dark filled pill (secondary),
+ * or accent text (ghost). 52 dp tall, Inter SemiBold 16; pressed states dim, never bounce.
  */
-import { LinearGradient } from 'expo-linear-gradient'
-import { Button } from 'heroui-native'
-import { aurora, color, radius, touch } from '../theme/tokens'
+import { ActivityIndicator, Pressable, View } from 'react-native'
+import { color, font, radius, touch } from '../theme/tokens'
+import { AppText } from './AppText'
 
 export function ActionButton({
   label,
@@ -13,6 +13,7 @@ export function ActionButton({
   hint,
   disabled,
   flex,
+  busy,
 }: {
   label: string
   onPress: () => void
@@ -21,43 +22,42 @@ export function ActionButton({
   disabled?: boolean
   /** Share a row with other buttons. */
   flex?: boolean
+  /** Show a spinner beside the label (the action is running). */
+  busy?: boolean
 }) {
+  const fg = kind === 'primary' ? color.onAccent : kind === 'secondary' ? color.text : color.accent
   return (
-    <Button
-      variant={kind === 'primary' ? 'primary' : kind === 'secondary' ? 'secondary' : 'ghost'}
-      size="lg"
+    <Pressable
       onPress={onPress}
-      isDisabled={disabled}
+      disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
-      // The gradient goes in HeroUI's background slot, under the press highlight.
-      background={
-        kind === 'primary' ? (
-          <Button.Background>
-            <LinearGradient
-              colors={[...aurora]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={{ position: 'absolute', inset: 0 }}
-            />
-          </Button.Background>
-        ) : undefined
-      }
-      style={[
-        { height: kind === 'ghost' ? touch.min + 4 : touch.primary, borderRadius: radius.button, overflow: 'hidden' },
-        // A secondary that reads as a button: a lit surface and a border at 3:1 or more.
-        kind === 'secondary'
-          ? { backgroundColor: color.surface2, borderWidth: 1, borderColor: color.textTertiary }
-          : null,
+      accessibilityState={{ disabled: !!disabled, busy: !!busy }}
+      style={({ pressed }) => [
+        {
+          height: kind === 'ghost' ? touch.min + 4 : 52,
+          borderRadius: radius.button,
+          alignItems: 'center',
+          justifyContent: 'center',
+          paddingHorizontal: 22,
+          backgroundColor: kind === 'primary' ? color.accent : kind === 'secondary' ? color.surface2 : 'transparent',
+          borderWidth: kind === 'secondary' ? 1 : 0,
+          borderColor: color.hairline,
+          opacity: disabled ? 0.4 : pressed ? 0.78 : 1,
+        },
         flex ? { flex: 1 } : null,
       ]}
     >
-      <Button.Label
-        style={{ color: kind === 'primary' ? color.onAccent : kind === 'secondary' ? color.text : color.accent }}
-      >
-        {label}
-      </Button.Label>
-    </Button>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        {busy ? <ActivityIndicator size="small" color={fg} /> : null}
+        <AppText
+          numberOfLines={1}
+          style={{ color: fg, fontFamily: font.semibold, fontSize: 16, lineHeight: 20, letterSpacing: -0.1 }}
+        >
+          {label}
+        </AppText>
+      </View>
+    </Pressable>
   )
 }

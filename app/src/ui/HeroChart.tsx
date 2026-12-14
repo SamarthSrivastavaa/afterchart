@@ -5,7 +5,18 @@
  * reading of time and price. Range chips choose the span; a chip without data is disabled. The pen
  * lifts across gaps in the record. Horizontal drags scrub; vertical drags scroll the screen.
  */
-import { Canvas, Circle, Group, LinearGradient, Line, Path, Rect, Skia, vec } from '@shopify/react-native-skia'
+import {
+  Canvas,
+  Circle,
+  DashPathEffect,
+  Group,
+  LinearGradient,
+  Line,
+  Path,
+  Rect,
+  Skia,
+  vec,
+} from '@shopify/react-native-skia'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AccessibilityInfo, Pressable, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
@@ -15,7 +26,7 @@ import type { CheckResult } from '../api/types'
 import { availableRanges, breaks, CHART_RANGES, chartModel, type ChartRange } from '../logic/chart'
 import { spokenUsd, usd } from '../logic/format'
 import { utcShort } from '../logic/verdict'
-import { color, motion, radius, space, touch } from '../theme/tokens'
+import { color, motion, radius, space } from '../theme/tokens'
 import { AppText } from './AppText'
 
 const H = 220
@@ -130,23 +141,34 @@ export function HeroChart({ result }: { result: CheckResult }) {
         >
           {geo ? (
             <Canvas style={{ width, height: H }}>
+              {[0.25, 0.5, 0.75].map((f) => (
+                <Line key={f} p1={vec(0, H * f)} p2={vec(width, H * f)} color={color.hairline} strokeWidth={1}>
+                  <DashPathEffect intervals={[4, 6]} />
+                </Line>
+              ))}
               <Path path={geo.areaPath}>
                 <LinearGradient
                   start={vec(0, 0)}
                   end={vec(0, H)}
-                  colors={['rgba(60,242,201,0.18)', 'rgba(60,242,201,0)']}
+                  colors={['rgba(203,251,69,0.22)', 'rgba(203,251,69,0)']}
                 />
               </Path>
               <Path
                 path={geo.linePath}
                 style="stroke"
                 strokeWidth={2}
-                color={color.text}
+                color={color.accent}
                 strokeJoin="round"
                 strokeCap="round"
               />
-              <Rect x={bandX} y={0} width={bandWidth} height={H} color="rgba(60,242,201,0.18)" />
-              {m.then ? <Circle cx={geo.x(m.then.t)} cy={geo.y(m.then.price)} r={5} color={color.accent} /> : null}
+              <Rect x={bandX} y={0} width={bandWidth} height={H} color="rgba(255,255,255,0.07)" />
+              <Rect x={bandX} y={0} width={1} height={H} color={color.accent} opacity={0.6} />
+              {m.then ? (
+                <Group>
+                  <Circle cx={geo.x(m.then.t)} cy={geo.y(m.then.price)} r={9} color="rgba(203,251,69,0.25)" />
+                  <Circle cx={geo.x(m.then.t)} cy={geo.y(m.then.price)} r={5} color={color.accent} />
+                </Group>
+              ) : null}
               {m.now ? <Circle cx={geo.x(m.now.t)} cy={geo.y(m.now.price)} r={5} color={color.text} /> : null}
               {m.liquidity ? (
                 <Rect x={geo.x(m.liquidity.t) - 1} y={H - 14} width={2} height={14} color={color.several} />
@@ -174,7 +196,10 @@ export function HeroChart({ result }: { result: CheckResult }) {
           {m.now ? 'NOW' : utcShort(m.to * 1000, nowMs)}
         </AppText>
       </View>
-      <View style={{ flexDirection: 'row', gap: space.xs }} accessibilityRole="tablist">
+      <View
+        style={{ flexDirection: 'row', gap: 2, padding: 3, borderRadius: radius.pill, backgroundColor: color.surface2 }}
+        accessibilityRole="tablist"
+      >
         {CHART_RANGES.map((r) => {
           const on = r.key === range
           const has = ranges.includes(r.key)
@@ -188,16 +213,22 @@ export function HeroChart({ result }: { result: CheckResult }) {
               accessibilityHint={has ? undefined : 'Not enough data for this range'}
               style={{
                 flex: 1,
-                minHeight: touch.min,
+                minHeight: 38,
                 paddingHorizontal: space.xs,
-                borderRadius: radius.chip,
+                borderRadius: radius.pill,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: on ? color.surface3 : 'transparent',
+                backgroundColor: on ? color.accent : 'transparent',
                 opacity: has ? 1 : 0.4,
               }}
             >
-              <AppText variant="caption" tone={on ? 'text' : 'textSecondary'} numberOfLines={1} adjustsFontSizeToFit>
+              <AppText
+                variant="caption"
+                tone={on ? 'onAccent' : 'textSecondary'}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                style={on ? { fontFamily: 'Inter-SemiBold' } : null}
+              >
                 {r.label}
               </AppText>
             </Pressable>

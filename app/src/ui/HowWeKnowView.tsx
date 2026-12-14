@@ -137,7 +137,7 @@ function Screenshot({
                       borderRadius: 6,
                       borderWidth: 1.5,
                       borderColor: color.accent,
-                      backgroundColor: 'rgba(60,242,201,0.10)',
+                      backgroundColor: 'rgba(203,251,69,0.10)',
                     }}
                   />
                   <View style={{ position: 'absolute', left: Math.max(2, r.left - 12), top: Math.max(2, r.top - 12) }}>

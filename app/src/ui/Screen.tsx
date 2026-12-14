@@ -13,7 +13,11 @@ export function Screen({
   scroll?: boolean
   footer?: ReactNode
 }) {
-  const body = <View style={{ padding: space.lg, gap: space.md }}>{children}</View>
+  const body = (
+    <View style={{ paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.lg, gap: space.md }}>
+      {children}
+    </View>
+  )
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: color.bg }} edges={['top', 'bottom', 'left', 'right']}>
       {scroll ? (
@@ -22,7 +26,9 @@ export function Screen({
         <View style={{ flex: 1 }}>{body}</View>
       )}
       {footer ? (
-        <View style={{ paddingHorizontal: space.lg, paddingBottom: space.md, gap: space.sm }}>{footer}</View>
+        <View style={{ paddingHorizontal: space.xl, paddingTop: space.sm, paddingBottom: space.md, gap: space.sm }}>
+          {footer}
+        </View>
       ) : null}
     </SafeAreaView>
   )

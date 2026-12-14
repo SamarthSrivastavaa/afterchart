@@ -12,7 +12,7 @@ import { BlurMask, Canvas, Circle, Group, LinearGradient, Path, Rect, Skia, vec 
 import * as Haptics from 'expo-haptics'
 import * as SplashScreen from 'expo-splash-screen'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AccessibilityInfo, Pressable } from 'react-native'
+import { AccessibilityInfo, Pressable, View } from 'react-native'
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -175,46 +175,48 @@ export function Intro({ short, onDone }: { short: boolean; onDone: () => void })
         }}
       >
         {path ? (
-          <Canvas style={{ flex: 1 }} onLayout={start}>
-            <Group clip={beforeClip}>
-              <Path
-                path={path}
-                style="stroke"
-                strokeWidth={2}
-                strokeJoin="round"
-                strokeCap="round"
-                color={color.textTertiary}
-              />
-            </Group>
-            <Group clip={afterClip}>
-              <Path
-                path={path}
-                style="stroke"
-                strokeWidth={2.5}
-                strokeJoin="round"
-                strokeCap="round"
-                color={color.accent}
-              >
-                <BlurMask blur={5} style="solid" />
-              </Path>
-            </Group>
-            <Group transform={cursorT} opacity={railOpacity}>
-              <Rect x={-1} y={0} width={2} height={h}>
-                <LinearGradient
-                  start={vec(0, 0)}
-                  end={vec(0, h)}
-                  positions={[0, peak, Math.min(1, peak + 0.12)]}
-                  colors={[`${color.accent}00`, color.accent, `${color.accent}00`]}
+          <View style={{ flex: 1 }} onLayout={start}>
+            <Canvas style={{ flex: 1 }}>
+              <Group clip={beforeClip}>
+                <Path
+                  path={path}
+                  style="stroke"
+                  strokeWidth={2}
+                  strokeJoin="round"
+                  strokeCap="round"
+                  color={color.textTertiary}
                 />
-              </Rect>
-            </Group>
-            <Group transform={dotT}>
-              <Circle cx={0} cy={0} r={ring} color={color.accent} opacity={ringOpacity}>
-                <BlurMask blur={10} style="normal" />
-              </Circle>
-              <Circle cx={0} cy={0} r={4} color={color.accent} />
-            </Group>
-          </Canvas>
+              </Group>
+              <Group clip={afterClip}>
+                <Path
+                  path={path}
+                  style="stroke"
+                  strokeWidth={2.5}
+                  strokeJoin="round"
+                  strokeCap="round"
+                  color={color.accent}
+                >
+                  <BlurMask blur={5} style="solid" />
+                </Path>
+              </Group>
+              <Group transform={cursorT} opacity={railOpacity}>
+                <Rect x={-1} y={0} width={2} height={h}>
+                  <LinearGradient
+                    start={vec(0, 0)}
+                    end={vec(0, h)}
+                    positions={[0, peak, Math.min(1, peak + 0.12)]}
+                    colors={[`${color.accent}00`, color.accent, `${color.accent}00`]}
+                  />
+                </Rect>
+              </Group>
+              <Group transform={dotT}>
+                <Circle cx={0} cy={0} r={ring} color={color.accent} opacity={ringOpacity}>
+                  <BlurMask blur={10} style="normal" />
+                </Circle>
+                <Circle cx={0} cy={0} r={4} color={color.accent} />
+              </Group>
+            </Canvas>
+          </View>
         ) : null}
         <Animated.View
           style={[{ position: 'absolute', left: 0, right: 0, top: h * 0.62, alignItems: 'center', gap: 6 }, wordStyle]}

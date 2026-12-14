@@ -6,11 +6,11 @@
     "rail": { "x": 50.5, "y": 16, "width": 3, "height": 70 }
   },
   "colors": {
-    "bg": "#030505",
-    "tile": "#101312",
-    "tileEdge": "#262C2B",
-    "before": "#808B88",
-    "accent": "#3CF2C9",
-    "accentDeep": "#0EA5A0"
+    "bg": "#000000",
+    "tile": "#0F0F0F",
+    "tileEdge": "#262626",
+    "before": "#878787",
+    "accent": "#CBFB45",
+    "accentDeep": "#A6DB21"
   }
 }

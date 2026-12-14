@@ -19,6 +19,7 @@ import { captureRef } from 'react-native-view-shot'
 import type { CheckResult } from '../api/types'
 import { lockGeometry } from '../logic/lockChart'
 import { shareCard, type ShareCardModel } from '../logic/shareCard'
+import { utcShort } from '../logic/verdict'
 import { color, radius, space, stateColor } from '../theme/tokens'
 import { ActionButton } from './ActionButton'
 import { AppText, type AppTextProps } from './AppText'
@@ -38,7 +39,7 @@ function CardChart({ result }: { result: CheckResult }) {
   if (!g) return null
   return (
     <Svg width={CHART_W} height={CHART_H}>
-      <Rect x={g.band.x} y={0} width={g.band.width} height={CHART_H} fill="rgba(60,242,201,0.20)" />
+      <Rect x={g.band.x} y={0} width={g.band.width} height={CHART_H} fill="rgba(203,251,69,0.20)" />
       <Rect x={g.band.x} y={0} width={1} height={CHART_H} fill={color.accent} />
       <Rect x={g.band.x + g.band.width - 1} y={0} width={1} height={CHART_H} fill={color.accent} />
       <Path d={g.before} stroke={color.textTertiary} strokeWidth={2} fill="none" strokeLinejoin="round" />
@@ -74,7 +75,7 @@ export function ShareCardView({
     >
       {/* The one glow: the aurora behind the top corner. */}
       <LinearGradient
-        colors={['rgba(60,242,201,0.22)', 'rgba(14,165,160,0.06)', 'rgba(3,5,5,0)']}
+        colors={['rgba(203,251,69,0.22)', 'rgba(166,219,33,0.06)', 'rgba(0,0,0,0)']}
         start={{ x: 1, y: 0 }}
         end={{ x: 0.2, y: 0.55 }}
         style={{ position: 'absolute', left: 0, top: 0, width: W, height: H * 0.6 }}
@@ -109,11 +110,46 @@ export function ShareCardView({
             </T>
           ) : null}
         </View>
-        <T variant="largeTitle" figures style={{ fontSize: 28, lineHeight: 34 }}>
+        <T variant="largeTitle" figures style={{ fontSize: 30, lineHeight: 36, letterSpacing: -0.8 }}>
           {model.headline}
         </T>
         {model.detail ? <T tone="textSecondary">{model.detail}</T> : null}
       </View>
+
+      {result.state === 'SEVERAL' && result.windows.length ? (
+        <View
+          style={{
+            marginTop: space.xxl,
+            borderRadius: radius.chip,
+            backgroundColor: color.surface1,
+            borderWidth: 1,
+            borderColor: color.hairline,
+            paddingHorizontal: space.lg,
+          }}
+        >
+          {result.windows.slice(0, 4).map((w, i) => (
+            <View
+              key={i}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: space.md,
+                paddingVertical: space.md,
+                borderTopWidth: i ? 1 : 0,
+                borderTopColor: color.hairline,
+              }}
+            >
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
+              <T variant="bodyStrong" figures style={{ flex: 1 }}>
+                {utcShort(Date.parse(w.start), Date.parse(result.analysis_time))}
+              </T>
+              <T variant="caption" tone="textSecondary">
+                {w.weaker_fit ? 'widened tolerances' : `${w.width_minutes} min`}
+              </T>
+            </View>
+          ))}
+        </View>
+      ) : null}
 
       {model.series ? (
         <View style={{ marginTop: space.xxl }}>
@@ -221,7 +257,7 @@ export function ShareSheet({
       <View
         style={{
           flex: 1,
-          backgroundColor: 'rgba(0,0,0,0.85)',
+          backgroundColor: color.bg,
           paddingTop: insets.top + space.lg,
           paddingBottom: insets.bottom + space.lg,
           paddingHorizontal: space.xl,
@@ -239,7 +275,9 @@ export function ShareSheet({
             accessibilityLabel="Close"
             style={{ minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}
           >
-            <AppText tone="accent">Close</AppText>
+            <AppText variant="bodyStrong" tone="textSecondary">
+              Close
+            </AppText>
           </Pressable>
         </View>
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>

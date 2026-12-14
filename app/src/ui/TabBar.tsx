@@ -4,10 +4,9 @@
  */
 import Ionicons from '@expo/vector-icons/Ionicons'
 import type { BottomTabBarProps } from 'expo-router/js-tabs'
-import { LinearGradient } from 'expo-linear-gradient'
 import { Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { aurora, color, space, touch } from '../theme/tokens'
+import { color, space, tint, touch } from '../theme/tokens'
 import { AppText } from './AppText'
 
 const ICONS: Record<string, [keyof typeof Ionicons.glyphMap, keyof typeof Ionicons.glyphMap, string]> = {
@@ -36,7 +35,7 @@ export function TabBar({ state, navigateToTab, onCentre }: BottomTabBarProps & {
         accessibilityLabel={label}
         style={{ flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: touch.min, gap: 2 }}
       >
-        <Ionicons name={focused ? on : off} size={22} color={focused ? color.text : color.textTertiary} />
+        <Ionicons name={focused ? on : off} size={22} color={focused ? color.accent : color.textTertiary} />
         <AppText
           variant="caption"
           tone={focused ? 'text' : 'textTertiary'}
@@ -51,7 +50,7 @@ export function TabBar({ state, navigateToTab, onCentre }: BottomTabBarProps & {
   return (
     <View
       style={{
-        backgroundColor: color.surface1,
+        backgroundColor: color.bg,
         borderTopWidth: 1,
         borderTopColor: color.hairline,
         paddingBottom: insets.bottom,
@@ -85,14 +84,11 @@ export function TabBar({ state, navigateToTab, onCentre }: BottomTabBarProps & {
                 width: touch.centre + 22,
                 height: touch.centre + 22,
                 borderRadius: (touch.centre + 22) / 2,
-                backgroundColor: 'rgba(60,242,201,0.16)',
+                backgroundColor: tint.accent14,
               }}
             />
-            <LinearGradient
-              colors={[...aurora]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={{ position: 'absolute', inset: 0, borderRadius: touch.centre / 2 }}
+            <View
+              style={{ position: 'absolute', inset: 0, borderRadius: touch.centre / 2, backgroundColor: color.accent }}
             />
             <Ionicons name="scan" size={28} color={color.onAccent} />
           </Pressable>

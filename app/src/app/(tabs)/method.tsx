@@ -52,7 +52,7 @@ function StepGlyph({ kind }: { kind: Glyph }) {
           </>
         ) : kind === 'match' ? (
           <>
-            <Rect x={15} y={4} width={6} height={28} fill="rgba(60,242,201,0.25)" />
+            <Rect x={15} y={4} width={6} height={28} fill="rgba(203,251,69,0.25)" />
             <Path d="M3 26 L9 20 L14 23 L19 13 L25 17 L33 9" {...s} />
           </>
         ) : (

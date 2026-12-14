@@ -5,6 +5,7 @@
  */
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
 import { MARK_GEOMETRY } from '../theme/mark'
+import { color } from '../theme/tokens'
 
 export { MARK_GEOMETRY }
 
@@ -19,17 +20,26 @@ export function Mark({ size = 36, tile = true }: { size?: number; tile?: boolean
     >
       <Defs>
         <LinearGradient id="aurora" x1="0" y1="0" x2="1" y2="1">
-          <Stop offset="0" stopColor="#3CF2C9" />
-          <Stop offset="1" stopColor="#0EA5A0" />
+          <Stop offset="0" stopColor={color.accent} />
+          <Stop offset="1" stopColor={color.accentDeep} />
         </LinearGradient>
       </Defs>
       {tile ? (
-        <Rect x={0} y={0} width={100} height={100} rx={28} fill="#101312" stroke="#262C2B" strokeWidth={2} />
+        <Rect
+          x={0}
+          y={0}
+          width={100}
+          height={100}
+          rx={28}
+          fill={color.surface1}
+          stroke={color.hairline}
+          strokeWidth={2}
+        />
       ) : null}
-      <Path d={MARK_GEOMETRY.before} stroke="#808B88" strokeWidth={5} fill="none" strokeLinecap="round" />
+      <Path d={MARK_GEOMETRY.before} stroke={color.textTertiary} strokeWidth={5} fill="none" strokeLinecap="round" />
       <Path d={MARK_GEOMETRY.after} stroke="url(#aurora)" strokeWidth={6} fill="none" strokeLinecap="round" />
-      <Rect {...MARK_GEOMETRY.rail} rx={1.5} fill="#3CF2C9" opacity={0.35} />
-      <Circle cx={MARK_GEOMETRY.cursor.x} cy={MARK_GEOMETRY.cursor.y} r={7} fill="#3CF2C9" />
+      <Rect {...MARK_GEOMETRY.rail} rx={1.5} fill={color.accent} opacity={0.35} />
+      <Circle cx={MARK_GEOMETRY.cursor.x} cy={MARK_GEOMETRY.cursor.y} r={7} fill={color.accent} />
     </Svg>
   )
 }

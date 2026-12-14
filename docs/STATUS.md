@@ -80,6 +80,7 @@ Order follows the brief. Structural screens before the Dec 13 18:00 IST freeze; 
 | Screen | Status | Commit |
 | --- | --- | --- |
 | design.md, tokens, fonts | done, reviewed | `56b6da8` |
+| UI v4 polish (lime, Inter figures, round actions, list rows) | done, self-reviewed; **device check pending** | Dec 14 commit |
 | Opening intro | done, reviewed | `895ee08` |
 | Result (verdict + Skia hero chart) | done, reviewed, findings fixed | `5b3d67e`, `64aee52`, fixes in the Home commit |
 | Checking (real stages) | done, reviewed, 31 findings fixed (with Home) | `e70d5d8`, `067a211` |

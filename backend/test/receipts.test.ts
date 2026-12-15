@@ -6,7 +6,7 @@ import { createCoinGecko } from '../src/coingecko.ts';
 import { loadMethodConfig } from '../src/config.ts';
 import { putCheck } from '../src/db.ts';
 import { unavailableCropper } from '../src/ocr.ts';
-import { GENESIS_BADGE_TEXT, TRUST_LIMITS, checkTransaction, createSolana, isPubkey, memoFor, receiptMessage, verifyMessageSignature } from '../src/receipts.ts';
+import { GENESIS_BADGE_TEXT, MEMO_PROGRAMS, TRUST_LIMITS, checkTransaction, createSolana, isPubkey, memoFor, receiptMessage, verifyMessageSignature } from '../src/receipts.ts';
 import { createApp } from '../src/server.ts';
 import { fakeFetch, manualClock, memDb } from './helpers.ts';
 
@@ -278,6 +278,27 @@ describe('devnet anchor (path 2)', () => {
     const m = memoFor('a'.repeat(64));
     expect(checkTransaction(parsedTx(m, issuer.pubkey, { programId: 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo' }), m, issuer.pubkey).ok).toBe(true);
     expect(checkTransaction(parsedTx(m, issuer.pubkey, { programId: 'Fake111111111111111111111111111111111111111' }), m, issuer.pubkey)).toEqual({ ok: false, reason: 'memo_mismatch' });
+  });
+
+  it('checkTransaction accepts the v4 Memo program the app builds with (@solana-program/memo MEMO_PROGRAM_ADDRESS)', () => {
+    const m = memoFor('a'.repeat(64));
+    const v4 = 'Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH';
+    expect(checkTransaction(parsedTx(m, issuer.pubkey, { programId: v4 }), m, issuer.pubkey).ok).toBe(true);
+    // The shape Phantom sent on devnet (Dec 16): two ComputeBudget instructions added before the memo.
+    const tx = parsedTx(m, issuer.pubkey, { programId: v4 });
+    const cb = (data: string) => ({ accounts: [], data, programId: 'ComputeBudget111111111111111111111111111111', stackHeight: 1 });
+    tx.transaction.message.instructions = [cb('3qi1MbrtkR83'), cb('Fj2Eoy'), ...tx.transaction.message.instructions] as typeof tx.transaction.message.instructions;
+    expect(checkTransaction(tx, m, issuer.pubkey).ok).toBe(true);
+    // Two memos are still refused when one of them uses v4.
+    expect(checkTransaction(parsedTx(m, issuer.pubkey, { programId: v4, extraMemo: true }), m, issuer.pubkey)).toEqual({ ok: false, reason: 'memo_mismatch' });
+  });
+
+  it('accepts exactly the Memo programs the app library can emit (v1, v3, v4)', () => {
+    // @solana-program/memo 0.15.0 (app/package.json): SUPPORTED_MEMO_PROGRAM_ADDRESSES, oldest to newest.
+    // The app builds with the newest; update this list when that library adds a program.
+    expect([...MEMO_PROGRAMS].sort()).toEqual(
+      ['Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo', 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH'].sort(),
+    );
   });
 });
 

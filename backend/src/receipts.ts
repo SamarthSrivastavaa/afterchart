@@ -13,7 +13,16 @@ import { address, createSolanaRpc, getBase58Encoder } from '@solana/kit';
 import { canonicalJson } from './bundle.ts';
 
 export const MEMO_PREFIX = 'afterchart:v1:';
-export const MEMO_PROGRAMS = new Set(['MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', 'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo']);
+/**
+ * Every Memo program address (v1, v3, v4). The app builds with @solana-program/memo, whose
+ * MEMO_PROGRAM_ADDRESS is v4; its SUPPORTED_MEMO_PROGRAM_ADDRESSES lists these three, and a test
+ * keeps this set in step with it.
+ */
+export const MEMO_PROGRAMS = new Set([
+  'Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo',
+  'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr',
+  'Memo4c2pN8afCj432Lb7RMVKi9PbQnnW7ewFFaV3oAH',
+]);
 export const GENESIS_BADGE_TEXT = 'Issued by a wallet holding a Seeker Genesis Token (minted once per Seeker device).';
 export const TRUST_LIMITS = [
   'A signature shows who issued this receipt and when it was anchored, not that the screenshot or the analysis is true.',

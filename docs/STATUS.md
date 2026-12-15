@@ -38,7 +38,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T28 | blocked-on-me | — | Test capture session 2 and gallery screenshots |
 | T29 | blocked-on-me | — | Final test captures (before Dec 12 18:00 IST), hashes, PROTOCOL v1 push by 19:00 IST (Q36) |
 | T30 | done-with-placeholder | `e78ccd4` (RFC 8032 vectors pass) | A real devnet memo transaction end to end (G4) |
-| T31 | done-with-placeholder | Dec 11 receipt commit | Wallet port with @wallet-ui/react-native-kit (`signMessages`, `signAndSendTransactions`); no RPC in the app; session-only wallet authorization; never two transactions per receipt. Fake Wallet and Seeker checks are on the device checklist. Dec 16: real Phantom refused the app identity; fixed with an https identity plus `/.well-known/assetlinks.json` (live after your push and Render deploy; the release key's digest is added once the keystore exists) |
+| T31 | done-with-placeholder | Dec 11 receipt commit | Wallet port with @wallet-ui/react-native-kit (`signMessages`, `signAndSendTransactions`); no RPC in the app; session-only wallet authorization; never two transactions per receipt. Fake Wallet and Seeker checks are on the device checklist. Dec 16: real Phantom refused the app identity; fixed with an https identity plus `/.well-known/assetlinks.json` for the dev build and the release key (live after your push and Render deploy) |
 | T32 | blocked-on-me | — | Real devnet receipt from the Seeker (gate G4) |
 | T33 | done-with-placeholder | `57c274c` | Run from a fresh clone on another machine against the G4 receipt |
 | T34 | done-with-placeholder | `8d7c6c7`; schedule every 30 min (builder, Dec 9) | Push, set `AFTERCHART_API`, a green monitor run, the load test with p95 recorded, auto-deploy off at the freeze |
@@ -50,7 +50,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T40 | blocked-on-me | — | Deploy, tag, addendum push |
 | T41 | blocked-on-me | — | Frozen benchmark run (yours only) |
 | T42 | done-with-placeholder | 46ebb74 | Publish results. The runner writes RESULTS.md (D6 order, failed-screenshots appendix, Dec 12 commitment check), results.csv, results-transforms.csv and report.json once; a re-score goes to `rescore-<stamp>/`. Left for you after the freeze run (T41): fill in the `[BUILDER: …]` limitations and deviations, copy the images, transforms and manifest into the repo, re-hash them, then gate G5. |
-| T43 | blocked-on-me | `e5109d0` (release scripts) | Your keystore (ACTIONS item 11), the merge and G3, then `build-release.ps1` |
+| T43 | blocked-on-me | `e5109d0` (release scripts) | Keystore created Dec 16 (certificate digest in docs/decisions/2026-12-16.md and assetlinks.json). Next: the merge and G3, then you run `build-release.ps1` once `app/src/config/api.ts` points at the hosted backend |
 | T44 | blocked-on-me | — | Cold install (gate G7) |
 | T45 | blocked-on-me | — | Device performance |
 | T46 | done (Dec 15; see decisions) | — | Video capture: phone footage recorded live over adb, synthesised narration; receipt signing not shown (no wallet on the phone) |

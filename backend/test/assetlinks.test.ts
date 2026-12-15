@@ -42,6 +42,12 @@ describe('ANDROID_APPS', () => {
   it('vouches for the dev build used to record the demo (MWA identity verification)', () => {
     expect(ANDROID_APPS).toContainEqual({ packageName: 'com.anonymous.app', sha256: DEV_HEX });
   });
+  it('vouches for the release build (com.afterchart.app, release certificate)', () => {
+    const release = ANDROID_APPS.filter((a) => a.packageName === 'com.afterchart.app');
+    expect(release.map((a) => formatFingerprint(a.sha256))).toEqual([
+      '96:22:B8:43:03:D2:CF:B4:90:D2:45:51:A2:40:E7:06:DA:6E:9A:CD:22:AE:E1:E0:34:23:0E:8D:BE:E0:52:D5',
+    ]);
+  });
   it('every entry is valid', () => {
     expect(() => assetLinks(ANDROID_APPS)).not.toThrow();
   });

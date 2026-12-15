@@ -16,10 +16,14 @@ export interface AndroidApp {
 /**
  * - com.anonymous.app: the development build used to record the demo, signed with the Android
  *   debug certificate. Remove it once the release APK is the only build in use.
- * - com.afterchart.app: the release build. Add its certificate digest when the release keystore exists.
+ * - com.afterchart.app: the release build, signed with the release certificate (keytool -list).
  */
 export const ANDROID_APPS: readonly AndroidApp[] = [
   { packageName: 'com.anonymous.app', sha256: 'fac61745dc0903786fb9ede62a962b399f7348f0bb6f899b8332667591033b9c' },
+  {
+    packageName: 'com.afterchart.app',
+    sha256: '96:22:B8:43:03:D2:CF:B4:90:D2:45:51:A2:40:E7:06:DA:6E:9A:CD:22:AE:E1:E0:34:23:0E:8D:BE:E0:52:D5',
+  },
 ];
 
 const RELATIONS = ['delegate_permission/common.handle_all_urls', 'delegate_permission/common.get_login_creds'];

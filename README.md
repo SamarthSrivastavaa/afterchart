@@ -14,7 +14,7 @@ Find when a crypto chart screenshot was taken, and what happened next. *Every ch
 [GIF: share → result, from the release build on the Seeker]
 
 > **Try it in 60 seconds**
-> - Install the APK: [release URL] (SHA-256 [sha256]; check it with `sha256sum -c afterchart-v<version>.apk.sha256`, on macOS `shasum -a 256 -c …`, or on Windows `scripts/release/verify-apk.ps1`).
+> - Install the APK: https://github.com/SamarthSrivastavaa/afterchart/releases/tag/v1.0.0 (SHA-256 `c7c1182c3483811696ee738636272642ab1b2179eddc620d3cf9656bb0041269`; check it with `sha256sum -c afterchart-v1.0.0.apk.sha256`, on macOS `shasum -a 256 -c …`, or on Windows `scripts/release/verify-apk.ps1`).
 > - Open a sample from the home screen. Samples are saved results and open offline.
 > - Share a screenshot of a token page from [supported apps] → Share → Afterchart.
 > - On an emulator, use the Fake Wallet app for the receipt flow.
@@ -167,7 +167,7 @@ Verify any receipt yourself: `npx tsx scripts/verify-receipt.ts <backend URL> <h
 
 ## Installation and running
 
-- **APK:** [release URL]. Check it: `sha256sum -c afterchart-v<version>.apk.sha256` (macOS: `shasum -a 256 -c afterchart-v<version>.apk.sha256`), then `apksigner verify --print-certs afterchart-v<version>.apk` (release certificate SHA-256 [digest]). On Windows, `scripts/release/verify-apk.ps1` does both.
+- **APK:** https://github.com/SamarthSrivastavaa/afterchart/releases/tag/v1.0.0. Check it: `sha256sum -c afterchart-v1.0.0.apk.sha256` (macOS: `shasum -a 256 -c afterchart-v1.0.0.apk.sha256`), then `apksigner verify --print-certs afterchart-v1.0.0.apk` (release certificate SHA-256 `9622b84303d2cfb490d24551a240e706da6e9acd22aee1e034230e8dbee052d5`). On Windows, `scripts/release/verify-apk.ps1` does both.
 - **Setup:** Node 22.18 or later. From the repo root: `npm install; cd backend; npm install; cd ..` (the root install provides `tsx` for the benchmark and receipt scripts).
 - **Build from source:** JDK [17], Android SDK [version]. In `app/`, run `npm install` and `npx expo prebuild`, then `cd android; ./gradlew assembleRelease`. The signed release is built by `scripts/release/build-release.ps1`.
 - **Backend:** copy the root `.env.example` to `backend/.env` and fill in your own CoinGecko key and RPC URL (OCR runs locally with tesseract.js and its bundled English model; no credentials), then `cd backend; npm start`. Tests: `npm test`.

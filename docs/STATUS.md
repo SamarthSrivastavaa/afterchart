@@ -50,7 +50,7 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T40 | blocked-on-me | — | Deploy, tag, addendum push |
 | T41 | blocked-on-me | — | Frozen benchmark run (yours only) |
 | T42 | done-with-placeholder | 46ebb74 | Publish results. The runner writes RESULTS.md (D6 order, failed-screenshots appendix, Dec 12 commitment check), results.csv, results-transforms.csv and report.json once; a re-score goes to `rescore-<stamp>/`. Left for you after the freeze run (T41): fill in the `[BUILDER: …]` limitations and deviations, copy the images, transforms and manifest into the repo, re-hash them, then gate G5. |
-| T43 | blocked-on-me | `e5109d0` (release scripts) | Keystore created Dec 16 (certificate digest in docs/decisions/2026-12-16.md and assetlinks.json). Next: the merge and G3, then you run `build-release.ps1` once `app/src/config/api.ts` points at the hosted backend |
+| T43 | done (Dec 16; release publish is yours) | `d9188c4` | `afterchart-v1.0.0.apk` (com.afterchart.app, versionCode 1, arm64-v8a), SHA-256 `c7c1182c…1269`, release certificate `9622b843…52d5`; built in `D:\ac` with the Windows fixes in decisions. G3 was not decided here |
 | T44 | blocked-on-me | — | Cold install (gate G7) |
 | T45 | blocked-on-me | — | Device performance |
 | T46 | done (Dec 15–16; see decisions) | — | Video capture: phone footage recorded live over adb, synthesised narration; Dec 16: the real wallet flow (Phantom on devnet: connect, sign, anchor, verified) recorded and cut in |

@@ -1,5 +1,8 @@
 {
   "expo": {
+    "name": "Afterchart",
+    "slug": "afterchart",
+    "version": "1.0.0",
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#030505",
@@ -7,11 +10,10 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW"
-      ],
+      "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "package": "com.afterchart.app",
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "versionCode": 1
     },
     "experiments": {
       "reactCompiler": true,
@@ -21,7 +23,6 @@
     "ios": {
       "icon": "./assets/expo.icon"
     },
-    "name": "Afterchart",
     "orientation": "portrait",
     "plugins": [
       [
@@ -49,9 +50,7 @@
         {
           "android": {
             "enabled": true,
-            "singleShareMimeTypes": [
-              "image/*"
-            ]
+            "singleShareMimeTypes": ["image/*"]
           }
         }
       ],
@@ -76,14 +75,11 @@
           "photosPermission": "Afterchart reads your newest screenshot only when you tap \"Check latest screenshot\".",
           "savePhotosPermission": false,
           "isAccessMediaLocationEnabled": false,
-          "granularPermissions": [
-            "photo"
-          ]
+          "granularPermissions": ["photo"]
         }
       ]
     ],
     "scheme": "afterchart",
-    "slug": "afterchart",
     "userInterfaceStyle": "dark",
     "web": {
       "favicon": "./assets/images/favicon.png",

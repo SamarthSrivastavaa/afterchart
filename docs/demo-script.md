@@ -12,7 +12,7 @@
 
 **Sources for each scene:**
 - `REC` is a phone screen recording.
-- `FILM` is a scene from `D:\afterchart-video\out\afterchart-launch.mp4`, with its timestamps.
+- `FILM` is a scene from `D:\afterchart-video\out\film\when-master-clean.mp4` (the launch film with no subtitles and no sound), with its timestamps.
 - `[ ]` is a real value to fill in before recording.
 
 ---
@@ -42,9 +42,9 @@
 
 ## 0:32–1:00 · How it knows (the CoinGecko part)
 **Screen (FILM):**
-- 0:09–0:15, "It reads the numbers": the boxes light up on the real screenshot.
-- 0:15–0:20, "A rounded number is a range".
-- 0:20–0:28, "Matched against CoinGecko history: Day, Hour, Minute".
+- 0:22–0:27, "It reads the numbers": the boxes light up on the real screenshot.
+- 0:27–0:32, "A rounded number is a range": the printed values become ranges.
+- 0:33–0:46, "Matched against CoinGecko history": the archive narrows day, hour, minute until three drawers are left.
 
 > "No AI guessing. Open-source text recognition reads every number twice, and both readings must agree.
 > Each printed number becomes an interval, because a rounded price is a range, not a point.
@@ -54,7 +54,7 @@
 *Why it works:* this is the CoinGecko judges' criterion. It names the on-chain pool OHLCV endpoints and shows the depth of use, not a price-ticker wrapper.
 
 ## 1:00–1:15 · It refuses to guess
-**Screen:** FILM 0:35–0:40 ("Three answers. No guesses."), then REC of the BCAT check giving CAN'T DATE.
+**Screen:** FILM 0:47–0:52 (the three drawers slide out: several moments, none picked), then REC of the BCAT check giving CAN'T DATE.
 
 > "There are only three answers: dated, several moments, or can't date. And it always says why.
 > This one: several tokens are called BCAT, so it won't pick one. A wrong date is worse than no date."
@@ -85,7 +85,7 @@
 **Before recording, check this claim against the dev results and fill in the caption:** `[N] development screenshots · [0] wrong dates · [D] declined`. If it is not exactly true, cut the second sentence.
 
 ## 2:30–2:50 · Close
-**Screen:** FILM 0:49–0:54 (the end card), with the links over it.
+**Screen:** FILM 1:22–1:26 (the end card), with the links over it.
 **Caption:** `[repo URL] · [APK URL] · Data: CoinGecko · Built for Solana Seeker`
 
 > "Screenshots travel. Their timestamps don't.
@@ -104,4 +104,4 @@
 - Export at 1080p, 30 fps. Upload to YouTube **unlisted** and check it plays in a logged-out browser.
 
 ## The launch film on its own
-`D:\afterchart-video\out\afterchart-launch.mp4` (54 s, 1080p) is a trailer for X and the submission page. Put music under it there (a royalty-free track you have the right to use); not under narration.
+`D:\afterchart-video\out\film\`: `when-master.mp4` (86 s), `when-30s.mp4`, `when-15s.mp4`, with subtitles burned in and their own original score (synthesised for the film, no samples), plus `Poster-0000.jpg`, `Thumb-0000.jpg` and SRT files. Use it as the trailer for X and the submission page. Its score is never under narration: in the demo, use `when-master-clean.mp4`.

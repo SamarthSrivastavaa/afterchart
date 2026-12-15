@@ -53,8 +53,8 @@ Every committed task was reviewed by a fresh subagent against its PLAN row and C
 | T43 | blocked-on-me | `e5109d0` (release scripts) | Your keystore (ACTIONS item 11), the merge and G3, then `build-release.ps1` |
 | T44 | blocked-on-me | — | Cold install (gate G7) |
 | T45 | blocked-on-me | — | Device performance |
-| T46 | blocked-on-me | — | Video capture |
-| T47 | blocked-on-me | — | Video edit and upload |
+| T46 | done (Dec 15; see decisions) | — | Video capture: phone footage recorded live over adb, synthesised narration; receipt signing not shown (no wallet on the phone) |
+| T47 | edit done; upload blocked-on-me | — | `D:\demo\afterchart-demo.mp4` (2:39); YouTube unlisted upload and the logged-out check are yours |
 | T48 | blocked-on-me | `e5109d0` (drafts in `README.md`, `docs/store/README.md`) | Real values, icon, screenshots from the Seeker Dec 12: README sections filled with what is built and measured; measured-later values bracketed. |
 | T49 | blocked-on-me | — | Final verification |
 | T50 | blocked-on-me | — | Submission |

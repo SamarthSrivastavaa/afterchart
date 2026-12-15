@@ -98,7 +98,10 @@ try {
   $text = $certs -join "`n"
   if ($text -match 'CN=Android Debug') { throw "Signed with the debug certificate: wrong keystore. Nothing was written." }
   if ($text -notmatch 'Verified using v2 scheme \(APK Signature Scheme v2\): true' -and $text -notmatch 'Verified using v3 scheme \(APK Signature Scheme v3\): true') { throw "Not verified with the v2 or v3 scheme. Nothing was written." }
-  $digest = ([regex]::Match($text, 'Signer #1 certificate SHA-256 digest: ([0-9a-fA-F:]+)').Groups[1].Value -replace ':', '').ToLower()
+  # Older apksigner: "Signer #1 certificate SHA-256 digest: ..."; build-tools 37: "V2 Signer: certificate SHA-256 digest: ..." (and V3).
+  $digests = @([regex]::Matches($text, '(?:Signer #\d+|V[0-9.]+ Signer:) certificate SHA-256 digest: ([0-9a-fA-F:]+)') | ForEach-Object { ($_.Groups[1].Value -replace ':', '').ToLower() } | Select-Object -Unique)
+  if ($digests.Count -gt 1) { throw "More than one signer certificate: $($digests -join ', '). Nothing was written." }
+  $digest = $digests | Select-Object -First 1
   if (-not $digest) { throw "No signer certificate digest in apksigner's output." }
   if ($pin -and $digest -ne $pin) { throw "Signed with certificate $digest, not AFTERCHART_CERT_SHA256 ($pin). Nothing was written." }
 

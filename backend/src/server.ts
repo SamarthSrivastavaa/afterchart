@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { ANDROID_APPS, assetLinks } from './assetlinks.ts';
 import { CheckError, runCheck, type CheckDeps, type CheckResult, type CheckStage, type StageDetail } from './check.ts';
 import type { CoinGecko } from './coingecko.ts';
 import { methodVersion, type LoadedMethodConfig } from './config.ts';
@@ -501,6 +502,10 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get('/privacy', (c) => c.text(PRIVACY_TEXT));
+
+  /** Lets wallets verify the app's MWA identity (this domain); see assetlinks.ts. */
+  const links = assetLinks(ANDROID_APPS);
+  app.get('/.well-known/assetlinks.json', (c) => c.json(links));
 
   return app;
 }
